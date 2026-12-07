@@ -14,8 +14,8 @@ android {
         applicationId = "com.zerosync.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     // Release key details live in keystore.properties (git-ignored, never committed).
@@ -41,7 +41,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("release")
+            // The phone's installed app is signed with the DEBUG key: build with -PsignWithDebug
+            // so updates install over it and keep its data.
+            signingConfig = signingConfigs.getByName(if (project.hasProperty("signWithDebug")) "debug" else "release")
         }
     }
 

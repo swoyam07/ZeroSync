@@ -16,6 +16,17 @@ The developer is new to Kotlin/Android: explain briefly, keep code simple.
 - Lint: `./gradlew lint`
 - Performance claims: only after testing a release build (`./gradlew assembleRelease`).
 
+## APK signing: DEBUG MODE (for now only)
+- **IMPORTANT: DEBUG MODE.** Every APK uses the SAME signature as the app on the phone: the DEBUG key
+  (`~/.android/debug.keystore`, SHA-256 `7fdf09a5…`). Any other key conflicts and forces an
+  uninstall = the user's data is lost.
+- Update APK: `./gradlew assembleRelease -PsignWithDebug` (bump `versionCode` first).
+  Output: `app/build/outputs/apk/release/app-release.apk`.
+- Before building any APK: first say which one ("release, debug-signed") and wait for the
+  user to say go. Don't build until told.
+- Temporary: in future the app moves to the release key (`keystore.properties`). Only switch
+  when the user says so; until then never use the release key.
+
 ## Hard rules
 - NEVER add the `INTERNET` permission. App must work fully offline.
 - No data in/out to other apps: no exported components (except those Android requires
