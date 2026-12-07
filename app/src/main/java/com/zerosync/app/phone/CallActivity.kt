@@ -76,6 +76,16 @@ class CallActivity : ComponentActivity() {
         if (!isChangingConfigurations && !CallManager.declining) CallService.showReturnBar(this)
     }
 
+    // Ringing + volume up/down: silence the ringtone only. Vibration and the call keep going.
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val volumeKey = keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+        if (volumeKey && CallManager.state == Call.STATE_RINGING && !CallManager.answering) {
+            CallRinger.stop()
+            return true // don't change the volume
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         answerIfAsked(intent)

@@ -59,6 +59,12 @@ class CallService : InCallService() {
         }
     }
 
+    // Android calls this when volume up/down is pressed while ringing, from any screen or app.
+    // Silence the ringtone only: vibration and the incoming call keep going.
+    override fun onSilenceRinger() {
+        CallRinger.stop()
+    }
+
     override fun onCallRemoved(call: Call) {
         // Incoming call that never connected = missed or declined: count it for that number.
         val d = call.details
