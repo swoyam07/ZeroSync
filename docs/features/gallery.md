@@ -10,7 +10,8 @@ Status: v0.3 implemented (code in `app/src/main/java/com/zerosync/app/gallery/`)
   (swipe from edge to peek). Nav bar uses high-contrast colors (white icons, white/gray border/active).
 - Folders: phone folders that contain videos (auto-detected), shown 2 per row as big square
   covers with the name below (no counts) → tap folder → plays at once (in order = first video,
-  random = random video; same auto scroll / order settings as Shuffle). Back = folder list.
+  random = random video; same auto scroll / order settings as Shuffle). Back = that folder's grid (like Files → Images: 3 per row,
+  month headings, newest bottom-right, nothing plays; tap = play from it). Back again = folder list.
 
 ## What to show (videos / photos)
 - Shuffle filter: Videos only (default on every app start, not saved) → Photos only → Videos and

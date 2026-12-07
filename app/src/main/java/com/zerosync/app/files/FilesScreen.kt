@@ -80,7 +80,17 @@ fun FilesScreen(vm: FilesViewModel) {
 
     vm.opened?.let { doc ->
         BackHandler { vm.close() }
-        DocViewer(doc, vm.content, onBack = vm::close)
+        if (doc.kind == DocKind.Images || doc.kind == DocKind.Videos) {
+            // Swipe sideways = the neighbour in the grid (same order): left = next, right = before.
+            val list = remember(doc.kind) { vm.docs.filter { it.kind == doc.kind } }
+            val start = list.indexOfFirst { it.uri == doc.uri }.coerceAtLeast(0)
+            val pager = androidx.compose.foundation.pager.rememberPagerState(start) { list.size }
+            androidx.compose.foundation.pager.HorizontalPager(pager, key = { list[it].uri.toString() }) { i ->
+                val d = list[i]
+                val c = if (d.kind == DocKind.Videos) DocContent.Video(d.uri) else DocContent.Picture(d.uri)
+                DocViewer(d, c, onBack = vm::close)
+            }
+        } else DocViewer(doc, vm.content, onBack = vm::close)
         return
     }
 

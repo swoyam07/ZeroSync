@@ -191,7 +191,7 @@ private fun FoldersMode(vm: GalleryViewModel) {
             folder != null -> {
                 BackHandler { vm.closeFolder() }
                 FolderHeader(folder.name, onBack = vm::closeFolder)
-                VideoGrid(folder.videos) { vm.openVideo(it, folder.videos) }
+                FolderGrid(folder.videos) { vm.openVideo(it, folder.videos) }
             }
             vm.loading && vm.folders.isEmpty() -> CenterMessage("Loading…")
             vm.folders.isEmpty() -> CenterMessage("No folders with videos or photos found")
@@ -223,24 +223,44 @@ private fun FilterButton(vm: GalleryViewModel, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * A folder's overview, laid out like Files → Images/Videos: 3 squares per row, month headings,
+ * oldest at the top and newest in the bottom-right corner; opens scrolled to the bottom.
+ * Only still thumbnails (nothing plays here). Tap = play from that item.
+ */
 @Composable
-private fun VideoGrid(items: List<MediaItem>, onClick: (MediaItem) -> Unit) {
+private fun FolderGrid(items: List<MediaItem>, onClick: (MediaItem) -> Unit) {
+    val fmt = remember { java.text.SimpleDateFormat("yyyy MMM", java.util.Locale.getDefault()) }
+    val months = remember(items) {
+        val cal = java.util.Calendar.getInstance()
+        items.sortedBy { it.dateAdded }
+            .groupBy { cal.timeInMillis = it.dateAdded * 1000; cal.get(java.util.Calendar.YEAR) * 12 + cal.get(java.util.Calendar.MONTH) }
+            .toSortedMap()
+            .map { (_, list) -> fmt.format(java.util.Date(list.first().dateAdded * 1000)) to list }
+    }
+    val pads = months.map { (3 - it.second.size % 3) % 3 } // empty cells so the top row is the short one
+    val total = items.size + months.size + pads.sum()
+    val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState(initialFirstVisibleItemIndex = (total - 1).coerceAtLeast(0))
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(96.dp),
-        contentPadding = NavBarClearance,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        columns = GridCells.Fixed(3),
+        state = state,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(items, key = { it.uri.toString() }) { item ->
-            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable { onClick(item) }) {
-                Thumbnail(item.uri, Modifier.fillMaxSize())
-                if (item.isVideo) Icon(
-                    ZsIcons.Play,
-                    contentDescription = "Video",
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.Center).size(28.dp),
-                )
+        months.forEachIndexed { m, (title, list) ->
+            item(key = "m:$title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp, start = 4.dp))
+            }
+            repeat(pads[m]) { i -> item(key = "pad:$title:$i") { Box(Modifier.aspectRatio(1f)) } }
+            items(list, key = { it.uri.toString() }) { item ->
+                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).clickable { onClick(item) }) {
+                    Thumbnail(item.uri, Modifier.fillMaxSize(), sizePx = 360)
+                    if (item.isVideo) Icon(ZsIcons.Play, contentDescription = "Video", tint = Color.White,
+                        modifier = Modifier.align(Alignment.Center).size(18.dp))
+                }
             }
         }
     }

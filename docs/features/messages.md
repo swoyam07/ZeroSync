@@ -35,3 +35,12 @@ Status: v0.1 implemented (code in `app/src/main/java/com/zerosync/app/sms/`). Te
 
 ## Not done yet
 - MMS (pictures, group), delete/search conversations, message button on contacts.
+
+## Prefilled text from other apps
+- Another app (e.g. a bank's "verify by SMS" button) opens Messages with a number + text
+  (`sms_body`, `?body=`, or share text). ZeroSync opens that chat with the text in the send box.
+  It is NEVER sent automatically: you tap Send. Text without a number = new message, type the number.
+
+## Pick a contact (New message)
+- Contact button next to the "To" number field opens saved contacts (search by name or number).
+  One number = filled in right away; two or more = a box asks which number. Typing a number still works.

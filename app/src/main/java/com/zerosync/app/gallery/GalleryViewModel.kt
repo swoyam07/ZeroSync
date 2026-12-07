@@ -242,8 +242,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Back from a folder's feed goes straight to the folder list. */
+    /** Back from the feed = the folder's grid (overview). Back again = all folders. */
     fun closeFeed() {
         feed = null
-        currentFolder = null
     }
 }

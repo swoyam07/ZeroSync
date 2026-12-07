@@ -73,19 +73,87 @@ class MessagesActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // From a notification, or sms:/smsto: links (number after the colon).
-        val start = intent?.getStringExtra(EXTRA_ADDRESS) ?: intent?.data?.schemeSpecificPart?.substringBefore('?')
-        setContent { ZeroSyncTheme { MessagesApp(start, onClose = ::finish) } }
+        val link = intent?.data?.schemeSpecificPart
+        // Text another app (e.g. a bank's "verify by SMS") wants sent: put it in the send box
+        // ONLY. Nothing is sent until you tap Send yourself.
+        val body = intent?.getStringExtra("sms_body")
+            ?: intent?.getStringExtra(android.content.Intent.EXTRA_TEXT)
+            ?: link?.substringAfter("?", "")?.split('&')?.firstOrNull { it.startsWith("body=") }
+                ?.removePrefix("body=")?.let { android.net.Uri.decode(it) }
+        val number = intent?.getStringExtra(EXTRA_ADDRESS) ?: link?.substringBefore('?')?.takeIf { it.isNotBlank() }
+        // Text but no number: open "new message" so you type the number.
+        val start = number ?: if (!body.isNullOrEmpty()) "" else null
+        setContent { ZeroSyncTheme { MessagesApp(start, body.orEmpty(), onClose = ::finish) } }
     }
 }
 
 @Composable
-private fun MessagesApp(startAddress: String?, onClose: () -> Unit) {
+private fun MessagesApp(startAddress: String?, startText: String, onClose: () -> Unit) {
     // null = conversation list, "" = new message (type a number), else that conversation.
     var open by remember { mutableStateOf(startAddress) }
     Box(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
         when (val a = open) {
             null -> ConversationList(onOpen = { open = it }, onNew = { open = "" }, onBack = onClose)
-            else -> ConversationScreen(a, onBack = { if (startAddress != null && open == startAddress) onClose() else open = null })
+            else -> ConversationScreen(a, startText = if (a == startAddress) startText else "", onBack = { if (startAddress != null && open == startAddress) onClose() else open = null })
+        }
+    }
+}
+
+/**
+ * Saved contacts (search by name or number). Tap one: one number = used right away;
+ * two or more = a small box asks which number.
+ */
+@Composable
+private fun ContactPicker(onPick: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    BackHandler(onBack = onClose)
+    val all by produceState(emptyList<com.zerosync.app.phone.Contact>(), ContactsStore.version) {
+        value = withContext(Dispatchers.IO) {
+            ContactsStore.all(context).filter { c -> c.numbers.any { it.number.isNotBlank() } }.sortedBy { it.name.lowercase() }
+        }
+    }
+    var query by remember { mutableStateOf("") }
+    var choosing by remember { mutableStateOf<com.zerosync.app.phone.Contact?>(null) }
+    val shown = remember(all, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) all else all.filter { c -> c.name.lowercase().contains(q) || c.numbers.any { it.number.contains(q) } }
+    }
+    choosing?.let { c ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { choosing = null },
+            containerColor = ZsColors.Surface,
+            title = { Text("Send to ${c.name}", color = Color.White) },
+            text = {
+                Column {
+                    c.numbers.filter { it.number.isNotBlank() }.forEach { n ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(n.number) }.padding(vertical = 10.dp, horizontal = 8.dp)) {
+                            Text(n.number, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text(n.label.title, color = ZsColors.Secondary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { choosing = null }) { Text("Cancel", color = Color.White) } },
+        )
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(query, { query = it }, "Search contacts", Modifier.weight(1f))
+            Icon(ZsIcons.Close, contentDescription = "Close", tint = Color.White,
+                modifier = Modifier.padding(start = 8.dp).size(44.dp).clip(CircleShape).clickable(onClick = onClose).padding(10.dp))
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(shown, key = { it.id }) { c ->
+                val nums = c.numbers.filter { it.number.isNotBlank() }
+                Column(
+                    Modifier.fillMaxWidth().clickable { if (nums.size == 1) onPick(nums[0].number) else choosing = c }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(c.name.ifBlank { nums[0].number }, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (nums.size == 1) nums[0].number else "${nums.size} numbers", color = ZsColors.Secondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }
@@ -230,12 +298,13 @@ fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
 
 /** One conversation. [start] "" = new message: type the number first. */
 @Composable
-private fun ConversationScreen(start: String, onBack: () -> Unit) {
+private fun ConversationScreen(start: String, startText: String = "", onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf(start) }
     var numberInput by remember { mutableStateOf("") }
-    var text by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) } // contact picker open (New message)
+    var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startText) } // prefilled from a link
     BackHandler(onBack = onBack)
     // Message whose Copy / Delete box is open (null = none).
     var menuFor by remember { mutableStateOf<Sms?>(null) }
@@ -294,6 +363,13 @@ private fun ConversationScreen(start: String, onBack: () -> Unit) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("To", color = ZsColors.Secondary, modifier = Modifier.padding(end = 12.dp))
                 Field(numberInput, { numberInput = it }, "Number", Modifier.weight(1f), KeyboardType.Phone)
+                // Pick a saved contact instead of typing the number.
+                Icon(ZsIcons.Contact, contentDescription = "Choose contact", tint = Color.White,
+                    modifier = Modifier.padding(start = 8.dp).size(44.dp).clip(CircleShape).clickable { picking = true }.padding(10.dp))
+            }
+            if (picking) {
+                ContactPicker(onPick = { numberInput = it; picking = false }, onClose = { picking = false })
+                return@Column
             }
         } else {
             val name by produceState(localNumber(address).ifEmpty { address }, address) {
