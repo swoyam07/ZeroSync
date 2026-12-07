@@ -85,6 +85,7 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
     val context = LocalContext.current
     var isDefault by remember { mutableStateOf(isDefaultDialer(context)) }
     var number by remember { mutableStateOf(startNumber) }
+    var pending by remember { mutableStateOf<String?>(null) } // pasted number waiting for Add / Replace
     var phoneTab by remember { mutableStateOf(PhoneTab.Keypad) }
     // Your active SIMs (two = per-SIM call buttons on Keypad and Contacts).
     var simsTick by remember { mutableStateOf(0) }
@@ -332,6 +333,36 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
                 ) {
                     if (number.isNotEmpty()) {
                         Icon(ZsIcons.Backspace, contentDescription = "Delete", tint = ZsColors.Secondary, modifier = Modifier.size(26.dp))
+                    }
+                }
+            }
+            // Always-visible Copy / Paste. Paste keeps only dial characters (digits + * # , ;).
+            // Already a number typed: choose Add (put after it) or Replace (instead of it).
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            @Composable
+            fun ClipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) = Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                val p = pending
+                if (p != null) {
+                    ClipButton(ZsIcons.Add, "Add") { number += p; pending = null }
+                    ClipButton(ZsIcons.Swap, "Replace") { number = p; pending = null }
+                    ClipButton(ZsIcons.Close, "Cancel") { pending = null }
+                } else {
+                    if (number.isNotEmpty()) ClipButton(ZsIcons.Copy, "Copy") {
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Number", number))
+                    }
+                    ClipButton(ZsIcons.Paste, "Paste") {
+                        val clip = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        val pasted = clip.filter { it.isDigit() || it in "+*#,;" }
+                        when {
+                            pasted.isEmpty() -> android.widget.Toast.makeText(context, "No number copied", android.widget.Toast.LENGTH_SHORT).show()
+                            number.isEmpty() -> number = pasted
+                            else -> pending = pasted
+                        }
                     }
                 }
             }
