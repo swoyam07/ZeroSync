@@ -344,7 +344,11 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
                 Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            // Stacked vertically on the right edge (like the Files side buttons).
+            Column(
+                Modifier.fillMaxWidth().padding(end = 16.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
                 val p = pending
                 if (p != null) {
                     ClipButton(ZsIcons.Add, "Add") { number += p; pending = null }

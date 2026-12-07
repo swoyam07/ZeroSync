@@ -6,7 +6,7 @@ Status: v0.3 implemented (code in `app/src/main/java/com/zerosync/app/gallery/`)
 - Shuffle: opens straight into ONE random video (no grid, no choices). Swipe up/down for more,
   always random order in cycles: every video plays once per cycle (no repeats), then a new
   random cycle starts (never the same video twice in a row). Pill switch + toggle overlay the video.
-- Feed is true full screen: video fills the screen (cropped, no black bars), system bars hidden
+- Feed is true full screen: video shows whole (fit, never cropped; black bars if the shape differs), system bars hidden
   (swipe from edge to peek). Nav bar uses high-contrast colors (white icons, white/gray border/active).
 - Folders: phone folders that contain videos (auto-detected), shown 2 per row as big square
   covers with the name below (no counts) → tap folder → plays at once (in order = first video,
@@ -24,8 +24,8 @@ Status: v0.3 implemented (code in `app/src/main/java/com/zerosync/app/gallery/`)
 
 ## Rotate (feed, 4th bead)
 - Tap = screen turns sideways (fixed landscape, never the tilt sensor); stays sideways until
-  tapped off. Default off; leaving Gallery turns it off. Sideways = whole video (fit), upright =
-  fills the screen (crop).
+  tapped off. Default off; leaving Gallery turns it off. Video always shows whole (fit), sideways or
+  upright (never forced to 9:16 or cropped).
 
 ## Start paused
 - Opening Gallery from another tab (or opening the app on Gallery): the first video is shown

@@ -272,7 +272,7 @@ fun VideoFeed(
                         factory = { ctx ->
                             PlayerView(ctx).apply {
                                 useController = false
-                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                             }
                         },
@@ -282,8 +282,8 @@ fun VideoFeed(
                             if (settled && it.tag != true) { it.player = null; it.tag = true }
                             if (!settled) it.tag = false
                             it.player = pl
-                            // Sideways: show the whole movie (fit); upright: fill the screen (crop).
-                            it.resizeMode = if (rotated) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            // Always the whole video, never cropped (black bars if the shape differs).
+                            it.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         },
                         onRelease = { it.player = null },
                         modifier = Modifier.fillMaxSize(),
@@ -295,7 +295,7 @@ fun VideoFeed(
                         items[page].uri,
                         Modifier.fillMaxSize(),
                         sizePx = 720,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit, // same framing as the video under it
                     )
                 }
                 // Play icon ONLY when paused on purpose: the first video before starting, or the

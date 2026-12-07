@@ -217,7 +217,7 @@ fun FilesScreen(vm: FilesViewModel) {
             DocKind.All -> vm.allFiles.filter { it.kind == DocKind.All }
             else -> vm.docs.filter { it.kind == vm.kind }
         }
-        // Month groups, newest month first, e.g. "2026 Nov". Inside a month the tab's own order stays.
+        // Month groups, oldest month at the top, newest at the bottom, e.g. "2026 Nov". Inside a month: oldest → newest.
         val months = remember(shown) { groupByMonth(shown) }
         val rowCount = shown.size + months.size // files + one heading per month
         if (selected.isNotEmpty()) {
@@ -253,7 +253,7 @@ fun FilesScreen(vm: FilesViewModel) {
             val gridState = remember(vm.kind) { androidx.compose.foundation.lazy.grid.LazyGridState(saved?.second ?: 0, saved?.third ?: 0) }
             DisposableEffect(vm.kind) { onDispose { vm.savedScroll = Triple(vm.kind, gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) } }
             // Jump to the end only when the tab opens (or the list first fills), not after a delete.
-            LaunchedEffect(vm.kind, shown.isEmpty()) { if (shown.isNotEmpty() && saved == null) gridState.scrollToItem(rowCount - 1) }
+            LaunchedEffect(vm.kind, shown.isEmpty()) { if (shown.isNotEmpty() && saved == null) gridState.scrollToItem(rowCount - 1 + months.sumOf { (3 - it.second.size % 3) % 3 }) } // + empty pad cells
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 state = gridState,
@@ -265,6 +265,9 @@ fun FilesScreen(vm: FilesViewModel) {
             ) {
                 months.forEach { (title, docs) ->
                 item(key = "m:" + title, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { MonthHeader(title) }
+                // Empty cells first, so the part-filled row is the TOP one and the newest
+                // file always lands in the bottom-right corner.
+                repeat((3 - docs.size % 3) % 3) { i -> item(key = "pad:$title:$i") { Box(Modifier.aspectRatio(1f)) } }
                 gridItems(docs, key = { it.uri.toString() }) { doc ->
                     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = { vm.open(doc) }, onLongClick = { options = doc })) {
                         Thumbnail(doc.uri, Modifier.fillMaxSize(), sizePx = 360)
@@ -324,13 +327,13 @@ fun FilesScreen(vm: FilesViewModel) {
 
 private val RailWidth = 64.dp
 
-/** Files split by month (by last change), newest month first: "2026 Nov" to its files. */
+/** Files split by month (by date added), oldest month first so the newest sits at the bottom. */
 private fun groupByMonth(docs: List<DocFile>): List<Pair<String, List<DocFile>>> {
     val cal = java.util.Calendar.getInstance()
     val fmt = java.text.SimpleDateFormat("yyyy MMM", java.util.Locale.getDefault())
-    return docs.groupBy { d -> cal.timeInMillis = d.modified; cal.get(java.util.Calendar.YEAR) * 12 + cal.get(java.util.Calendar.MONTH) }
-        .toSortedMap(compareByDescending { it })
-        .map { (_, list) -> fmt.format(java.util.Date(list.first().modified)) to list }
+    return docs.groupBy { d -> cal.timeInMillis = d.added; cal.get(java.util.Calendar.YEAR) * 12 + cal.get(java.util.Calendar.MONTH) }
+        .toSortedMap()
+        .map { (_, list) -> fmt.format(java.util.Date(list.first().added)) to list }
 }
 
 /** Month heading above that month's files. */

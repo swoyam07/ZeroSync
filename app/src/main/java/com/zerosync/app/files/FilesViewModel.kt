@@ -30,7 +30,7 @@ enum class DocKind(val label: String, val exts: List<String>) {
     Audio("Audio", listOf("mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "amr")),
 }
 
-data class DocFile(val uri: Uri, val name: String, val size: Long, val modified: Long, val kind: DocKind) {
+data class DocFile(val uri: Uri, val name: String, val size: Long, val modified: Long, val kind: DocKind, val added: Long = 0) {
     val ext: String get() = name.substringAfterLast('.', "").lowercase()
     /** Old binary Office formats (.doc/.ppt/.xls) can't be read without a big library. */
     val canPreview: Boolean get() = kind != DocKind.All && ext !in setOf("doc", "ppt", "xls")
@@ -82,7 +82,7 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** "All files": every file on the phone (no folders), sorted A–Z by name. */
+    /** "All files": every file on the phone (no folders), oldest added first (newest at the bottom). */
     var allFiles by mutableStateOf(emptyList<DocFile>())
         private set
 
@@ -94,13 +94,14 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.Files.FileColumns.DATE_ADDED,
         )
         val out = ArrayList<DocFile>()
         resolver.query(
             collection, projection,
             "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL", // folders have no type
             null,
-            "${MediaStore.Files.FileColumns.DISPLAY_NAME} COLLATE NOCASE ASC",
+            "${MediaStore.Files.FileColumns.DATE_ADDED} ASC",
         )?.use { c ->
             while (c.moveToNext() && out.size < 20000) {
                 val name = c.getString(1) ?: continue
@@ -111,7 +112,7 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
                     DocKind.Videos -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     else -> collection
                 }
-                out.add(DocFile(ContentUris.withAppendedId(base, c.getLong(0)), name, c.getLong(2), c.getLong(3) * 1000, kind))
+                out.add(DocFile(ContentUris.withAppendedId(base, c.getLong(0)), name, c.getLong(2), c.getLong(3) * 1000, kind, c.getLong(4) * 1000))
             }
         }
         return out
@@ -128,9 +129,10 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
             nameCol,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.Files.FileColumns.DATE_ADDED,
         )
         val out = ArrayList<DocFile>()
-        resolver.query(collection, projection, selection, args, "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC")?.use { c ->
+        resolver.query(collection, projection, selection, args, "${MediaStore.Files.FileColumns.DATE_ADDED} ASC")?.use { c ->
             val idCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val nCol = c.getColumnIndexOrThrow(nameCol)
             val sCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
@@ -151,6 +153,7 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
                         c.getLong(sCol),
                         c.getLong(dCol) * 1000,
                         kind,
+                        c.getLong(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED)) * 1000,
                     ),
                 )
             }
