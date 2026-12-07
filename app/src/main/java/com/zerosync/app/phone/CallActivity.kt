@@ -100,6 +100,20 @@ class CallActivity : ComponentActivity() {
                     if (CallManager.declining) finish() // close at once on decline
                     // Answered: the incoming banner is replaced by the call bar (CallService).
                 }
+                // Phone at the ear: screen off (proximity sensor), back on when taken away.
+                // Not while ringing (unanswered) or on speaker, like other call apps.
+                val earMode = call != null && state != Call.STATE_DISCONNECTED &&
+                    state != Call.STATE_SELECT_PHONE_ACCOUNT &&
+                    (state != Call.STATE_RINGING || CallManager.answering) && !CallManager.speaker
+                androidx.compose.runtime.DisposableEffect(earMode) {
+                    val pm = getSystemService(android.os.PowerManager::class.java)
+                    val lock = if (earMode && pm.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK))
+                        pm.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "ZeroSync:call").apply {
+                            setReferenceCounted(false); acquire()
+                        } else null
+                    // Release only once the phone is away from the ear, so the screen doesn't flash on.
+                    onDispose { lock?.release(android.os.PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }
+                }
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     when (state) {
                         // Answered by swipe: show the in-call screen at once ("Calling…" until connected).
