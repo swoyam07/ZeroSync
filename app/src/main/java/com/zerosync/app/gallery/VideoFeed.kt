@@ -277,6 +277,10 @@ fun VideoFeed(
                             }
                         },
                         update = {
+                            // Coming back to a page (swipe up): re-attach the picture, else only the
+                            // sound plays over a frozen first frame. Done once each time it settles.
+                            if (settled && it.tag != true) { it.player = null; it.tag = true }
+                            if (!settled) it.tag = false
                             it.player = pl
                             // Sideways: show the whole movie (fit); upright: fill the screen (crop).
                             it.resizeMode = if (rotated) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
