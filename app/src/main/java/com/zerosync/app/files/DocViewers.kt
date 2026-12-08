@@ -108,6 +108,7 @@ fun DocViewer(doc: DocFile, content: DocContent, onBack: () -> Unit) {
                 }
             }
             is DocContent.Video -> VideoView(content.uri)
+            is DocContent.Html -> HtmlView(content.path)
         }
         // Small back button + name, top-left, over the content.
         Row(
@@ -482,6 +483,44 @@ private fun VideoView(uri: Uri) {
     AndroidView(
         factory = { PlayerView(it).apply { this.player = player; useController = true; showController() } },
         modifier = Modifier.fillMaxSize(),
+    )
+}
+
+// ---------- HTML: Android's built-in WebView, fully offline ----------
+
+/**
+ * Shows a local .html file with its buttons and JavaScript working. Boxed in: no internet
+ * (http/https requests are blocked), no bridge to the app, links never open other apps;
+ * only local files (the page and things next to it) load.
+ */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun HtmlView(path: String) {
+    AndroidView(
+        factory = { ctx ->
+            android.webkit.WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = true // the page + pictures/styles next to it
+                settings.allowContentAccess = false
+                settings.setGeolocationEnabled(false)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                webViewClient = object : android.webkit.WebViewClient() {
+                    // Only local pages; website links do nothing (never Chrome / other apps).
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
+                        request.url.scheme != "file"
+
+                    override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? =
+                        if (request.url.scheme == "file") null
+                        else android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                }
+                loadUrl(android.net.Uri.fromFile(java.io.File(path)).toString())
+            }
+        },
+        onRelease = { it.destroy() },
+        modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp),
     )
 }
 

@@ -51,3 +51,8 @@ Status: v0.1 implemented (code in `app/src/main/java/com/zerosync/app/files/`). 
 - Tap an .apk = Android's own install screen via PackageInstaller (no ContentProvider, nothing shared).
   First time: Settings "Allow from this source" for ZeroSync. Nothing installs without tapping Install.
 - Permission REQUEST_INSTALL_PACKAGES + non-exported InstallResultReceiver (user-approved 2026-12-08).
+
+## HTML tab
+- .html/.htm get their own tab (</> icon). Opens in Android's built-in WebView: buttons + JavaScript work.
+- Fully offline and boxed in: http/https requests blocked, no JS bridge to the app, website links do
+  nothing (never open other apps). Pictures/styles/scripts next to the file load.

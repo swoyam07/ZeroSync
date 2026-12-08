@@ -28,6 +28,8 @@ enum class DocKind(val label: String, val exts: List<String>) {
     Videos("Videos", listOf("mp4", "mkv", "webm", "3gp", "mov", "avi")),
     /** Music / sound files: listed here (rename, delete); they play in the Music section. */
     Audio("Audio", listOf("mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "amr")),
+    /** Web pages: open in an offline viewer (buttons + JavaScript work; nothing online loads). */
+    Html("HTML", listOf("html", "htm")),
 }
 
 data class DocFile(val uri: Uri, val name: String, val size: Long, val modified: Long, val kind: DocKind, val added: Long = 0) {
@@ -48,6 +50,8 @@ sealed interface DocContent {
     data class Text(val lines: List<String>) : DocContent
     data class Picture(val uri: Uri) : DocContent
     data class Video(val uri: Uri) : DocContent
+    /** [path] = the file on the phone, so pictures/styles next to it load too. */
+    data class Html(val path: String) : DocContent
 }
 
 /** Biggest text file we show (bigger ones are cut). */
@@ -190,6 +194,12 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (doc.kind == DocKind.Images) return DocContent.Picture(doc.uri)
         if (doc.kind == DocKind.Videos) return DocContent.Video(doc.uri)
+        if (doc.kind == DocKind.Html) {
+            val path = resolver.query(doc.uri, arrayOf(MediaStore.Files.FileColumns.DATA), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                ?: error("Can't open this file")
+            return DocContent.Html(path)
+        }
         if (doc.kind == DocKind.Audio) return DocContent.Failed("Audio files play in the Music section.")
         val input = resolver.openInputStream(doc.uri) ?: error("Can't open this file")
         return input.use {

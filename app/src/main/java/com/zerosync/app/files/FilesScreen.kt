@@ -368,6 +368,7 @@ private fun DocKind.icon() = when (this) {
     DocKind.Images -> ZsIcons.Image
     DocKind.Videos -> ZsIcons.Movie
     DocKind.Audio -> ZsIcons.Music
+    DocKind.Html -> ZsIcons.Code
 }
 
 /** Vertical panel of type icons (no text, no counts). Selected = white rounded square, black icon. */
