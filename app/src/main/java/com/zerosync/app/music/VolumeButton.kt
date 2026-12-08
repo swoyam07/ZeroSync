@@ -29,6 +29,15 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.zerosync.app.ui.ZsIcons
 import com.zerosync.app.ui.theme.ZsColors
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 
 /** Finger travel (up/down) from silent to max volume. One step = this / maxVolume. */
 private val VOLUME_TRAVEL = 120.dp
@@ -74,6 +83,7 @@ fun VolumeButton(
     val pop = rememberMenuPop(mode == VolMode.Menu)
     // Same order as TwoParts: up = volume, down = sleep timer.
     val menuIcons = listOf(rememberVectorPainter(ZsIcons.Volume), rememberVectorPainter(ZsIcons.Clock))
+    val texts = rememberTextMeasurer()
 
     Canvas(
         modifier
@@ -172,6 +182,7 @@ fun VolumeButton(
                 if (level > 0f) {
                     drawArc(ZsColors.Primary, ARC_HALF, -ARC_HALF * 2 * level, false, topLeft, box, style = Stroke(band, cap = StrokeCap.Round))
                 }
+                drawVolumeScale(texts, arcRadius, band, level)
             }
             // Timer: the choices are drawn by the screen; the button stays plain.
             VolMode.Idle, VolMode.Timer -> {
@@ -182,4 +193,45 @@ fun VolumeButton(
             }
         }
     }
+}
+
+/**
+ * Thermometer-style numbering on the volume arc: small ticks every 2 %, long ticks with the
+ * number every 10 % on the outside, and a thin line from the current level across to a big
+ * "NN %" readout on the left.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVolumeScale(
+    texts: TextMeasurer, arcRadius: Float, band: Float, level: Float,
+) {
+    fun at(l: Float, r: Float): Offset {
+        val a = Math.toRadians((ARC_HALF - 2 * ARC_HALF * l).toDouble())
+        return center + Offset((r * cos(a)).toFloat(), (r * sin(a)).toFloat())
+    }
+    val outer = arcRadius + band / 2 + 4.dp.toPx()
+    val small = TextStyle(color = ZsColors.Secondary, fontSize = 10.sp)
+    for (i in 0..50) {
+        val l = i / 50f
+        val major = i % 5 == 0
+        val len = if (major) 10.dp.toPx() else 5.dp.toPx()
+        val passed = l <= level
+        drawLine(
+            if (passed) Color.White else Color.White.copy(alpha = 0.35f),
+            at(l, outer), at(l, outer + len), strokeWidth = if (major) 1.5.dp.toPx() else 1.dp.toPx(),
+        )
+        if (major) {
+            val t = texts.measure("${i * 2}", small)
+            val c = at(l, outer + len + 12.dp.toPx())
+            drawText(t, topLeft = c - Offset(t.size.width / 2f, t.size.height / 2f))
+        }
+    }
+    // Level line + big readout (number left of the button, like a thermometer reading).
+    val p = at(level, arcRadius)
+    val left = center.x - arcRadius * 0.95f
+    drawLine(Color.White, Offset(left, p.y), p, strokeWidth = 1.dp.toPx())
+    val big = texts.measure("${(level * 100).roundToInt()}", TextStyle(color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light))
+    val unit = texts.measure("%", TextStyle(color = ZsColors.Secondary, fontSize = 14.sp))
+    val y = p.y - big.size.height - 2.dp.toPx()
+    drawText(big, topLeft = Offset(left, y))
+    drawText(unit, topLeft = Offset(left + big.size.width + 4.dp.toPx(), p.y - unit.size.height - 8.dp.toPx()))
+    drawText(texts.measure("Volume", small), topLeft = Offset(left, p.y + 4.dp.toPx()))
 }

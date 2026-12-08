@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.zerosync.app.music.MusicRepository
-import com.zerosync.app.ui.PillSwitch
 import com.zerosync.app.ui.ZsIcons
 import com.zerosync.app.ui.theme.ZeroSyncTheme
 import com.zerosync.app.ui.theme.ZsColors
@@ -95,33 +97,79 @@ class TimeActivity : ComponentActivity() {
 
 private val Tabs = listOf("Calendar", "Alarm", "Timer", "Stopwatch")
 
+/**
+ * Mode dial like the Camera's: names on a curved wheel, chosen one big and white in the middle,
+ * neighbours smaller and gray. Loops. Swipe = one step; tap a side name = turn to it.
+ * 200 ms turn (same approved slide as the camera strip).
+ */
+@Composable
+private fun TimeModeDial(pos: Int, onTurn: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val n = Tabs.size
+    val anim by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = pos.toFloat(),
+        animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "timeDial",
+    )
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.then(Modifier.height(56.dp))) {
+        val radius = maxWidth * 1.1f
+        val stepDeg = 22f
+        val base = kotlin.math.floor(anim).toInt()
+        for (k in base - 2..base + 2) {
+            val d = k - anim
+            if (kotlin.math.abs(d) > 1.6f) continue
+            val rad = Math.toRadians((d * stepDeg).toDouble())
+            val x = radius * kotlin.math.sin(rad).toFloat()
+            val y = radius * (1 - kotlin.math.cos(rad).toFloat())
+            val near = (1f - kotlin.math.abs(d)).coerceIn(0f, 1f)
+            val active = k == pos
+            Text(
+                Tabs[Math.floorMod(k, n)].uppercase(),
+                color = if (active) Color.White else ZsColors.Secondary,
+                fontSize = (11 + 4 * near).sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = x, y = 6.dp + y)
+                    .graphicsLayer { rotationZ = d * stepDeg; alpha = 0.35f + 0.65f * near.coerceAtLeast(0.3f) }
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { if (k != pos) onTurn(k) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun TimeScreen(startTab: Int, onClose: () -> Unit) {
-    var tab by remember { mutableIntStateOf(startTab) }
+    // Wheel position keeps counting past the ends so the dial loops (Stopwatch → Calendar → …).
+    var pos by remember { mutableIntStateOf(startTab) }
+    val tab = Math.floorMod(pos, Tabs.size)
+    fun go(t: Int) { val d = Math.floorMod(t - pos, Tabs.size); pos += if (d <= Tabs.size / 2) d else d - Tabs.size }
     // Back: Calendar → Alarm first; Back on Alarm → leave to the File section.
-    BackHandler { if (tab != 1) tab = 1 else onClose() }
+    BackHandler { if (tab != 1) go(1) else onClose() }
     Column(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
-            // Swipe sideways: right = Calendar side, left = Alarm side.
+            // Swipe sideways anywhere: turns the mode dial one step (loops).
             .pointerInput(Unit) {
                 var dx = 0f
                 detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
                     val limit = 80.dp.toPx()
-                    if (dx < -limit) tab = (tab + 1).coerceAtMost(Tabs.lastIndex)
-                    if (dx > limit) tab = (tab - 1).coerceAtLeast(0)
+                    if (dx < -limit) pos++
+                    if (dx > limit) pos--
                 }) { _, amount -> dx += amount }
             },
     ) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(ZsIcons.Back, contentDescription = "Back", tint = Color.White,
                 modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClose).padding(8.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                PillSwitch(options = Tabs.indices.toList(), selected = tab, label = { Tabs[it] }, onSelect = { tab = it })
-            }
+            TimeModeDial(pos, onTurn = { pos = it }, modifier = Modifier.weight(1f))
             Box(Modifier.size(40.dp))
         }
         when (tab) {

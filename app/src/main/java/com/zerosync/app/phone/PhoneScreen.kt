@@ -207,7 +207,18 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
                 }
             }
         }
-        if (phoneTab != PhoneTab.Contacts) Row(
+        // Messages button with unread count. On Recents it sits in the filter row instead.
+        val messagesButton: @Composable () -> Unit = {
+            Box(contentAlignment = Alignment.TopEnd) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(ZsColors.Surface)
+                        .clickable { context.startActivity(android.content.Intent(context, com.zerosync.app.sms.MessagesActivity::class.java)) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(ZsIcons.Message, contentDescription = "Messages", tint = Color.White, modifier = Modifier.size(24.dp)) }
+                if (unread > 0) com.zerosync.app.sms.UnreadBadge(unread)
+            }
+        }
+        if (phoneTab == PhoneTab.Keypad) Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -228,14 +239,7 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
                     // No ★ button: favorites open by dragging the call button to an empty spot.
                 }
             }
-            Box(contentAlignment = Alignment.TopEnd) {
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(ZsColors.Surface)
-                        .clickable { context.startActivity(android.content.Intent(context, com.zerosync.app.sms.MessagesActivity::class.java)) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(ZsIcons.Message, contentDescription = "Messages", tint = Color.White, modifier = Modifier.size(24.dp)) }
-                if (unread > 0) com.zerosync.app.sms.UnreadBadge(unread)
-            }
+            messagesButton()
         }
         // Messages need ZeroSync as the default SMS app.
         if (!isSmsApp) {
@@ -386,6 +390,7 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
                 onSave = { c -> editing = c },
                 modifier = Modifier.weight(1f),
                 onLongCall = { n -> longCall(n) },
+                topEnd = messagesButton,
             )
             PhoneTab.Contacts -> ContactsList(
                 onOpen = { editing = it },

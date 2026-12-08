@@ -58,7 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
-private val WeekLetters = listOf("S", "M", "T", "W", "T", "F", "S")
+private val WeekLetters = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private val MonthNames = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 private val ReminderChoices = listOf(0 to "None", 1 to "1 day", 3 to "3 days", 7 to "1 week")
 
@@ -94,7 +94,7 @@ fun CalendarTab() {
         }
         // Week letters.
         Row(Modifier.fillMaxWidth()) {
-            WeekLetters.forEach { Text(it, color = ZsColors.Secondary, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+            WeekLetters.forEach { Text(it, color = ZsColors.Secondary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
         }
         // Day grid.
         val first = Calendar.getInstance().apply { clear(); set(year, month, 1) }
@@ -110,17 +110,21 @@ fun CalendarTab() {
                             val selected = d == day
                             val isToday = year == today.get(Calendar.YEAR) && month == today.get(Calendar.MONTH) && d == today.get(Calendar.DAY_OF_MONTH)
                             val has = events.any { it.isOn(year, month, d) }
-                            Column(
-                                Modifier.fillMaxSize().clip(CircleShape)
-                                    .background(if (selected) Color.White else Color.Transparent)
-                                    .then(if (isToday && !selected) Modifier.border(1.dp, Color.White, CircleShape) else Modifier)
+                            // Round chip per day: number dead-centre; weekends a darker chip;
+                            // selected = white with a black number; today = white ring.
+                            val weekend = col == 0 || col == 6
+                            Box(
+                                Modifier.fillMaxSize().padding(2.dp).clip(CircleShape)
+                                    .background(if (selected) Color.White else if (weekend) ZsColors.Surface else ZsColors.PrimaryContainer)
+                                    .then(if (isToday && !selected) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier)
                                     .clickable { day = d },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text("$d", color = if (selected) Color.Black else Color.White)
-                                // Dot = this day has an event.
-                                Box(Modifier.size(5.dp).clip(CircleShape).background(if (has) (if (selected) Color.Black else Color.White) else Color.Transparent))
+                                Text("$d", color = if (selected) Color.Black else if (weekend) ZsColors.Secondary else Color.White,
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                                // Dot = this day has an event (below the number, doesn't move it).
+                                if (has) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(4.dp).clip(CircleShape)
+                                    .background(if (selected) Color.Black else Color.White))
                             }
                         }
                     }

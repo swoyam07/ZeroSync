@@ -3,10 +3,13 @@ package com.zerosync.app.gallery
 import android.graphics.Color as AndroidColor
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
@@ -354,6 +357,15 @@ fun VideoFeed(
             Box(Modifier.align(Alignment.TopCenter)) { topCenter() }
         }
 
+        // Timeline above the nav strip: time stamp + bar; tap or drag on it to jump (videos only).
+        val cur = pagerState.settledPage
+        if (items.getOrNull(cur)?.isVideo == true) {
+            FeedSeekBar(
+                playerFor(cur),
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 56.dp),
+            )
+        }
+
         // Auto-scroll + order: two tap beads on a rail near the right edge, ~65% down.
         FeedToggles(
             autoScroll = autoScroll,
@@ -368,5 +380,54 @@ fun VideoFeed(
                 .align(BiasAlignment(horizontalBias = 1f, verticalBias = 0.3f))
                 .padding(end = 16.dp),
         )
+    }
+}
+
+/**
+ * Video timeline: "0:12 / 0:45" on top, a thin bar under it with a dot at the current spot.
+ * Tap or drag sideways on it to move through the video. Reads the position 4× a second,
+ * only while it is on screen.
+ */
+@Composable
+private fun FeedSeekBar(player: ExoPlayer, modifier: Modifier = Modifier) {
+    var pos by remember(player) { mutableStateOf(0L) }
+    var dur by remember(player) { mutableStateOf(0L) }
+    var dragging by remember { mutableStateOf<Float?>(null) } // 0..1 while the finger is on it
+    LaunchedEffect(player) {
+        while (true) {
+            if (dragging == null) pos = player.currentPosition.coerceAtLeast(0)
+            dur = player.duration.takeIf { it > 0 } ?: 0L
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    val frac = dragging ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    fun fmt(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
+        androidx.compose.material3.Text(
+            "${fmt(if (dur > 0) (frac * dur).toLong() else pos)} / ${fmt(dur)}",
+            color = Color.White,
+            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        androidx.compose.foundation.Canvas(
+            Modifier.fillMaxWidth().height(28.dp)
+                .pointerInput(player) {
+                    fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
+                    detectTapGestures { o -> if (dur > 0) { player.seekTo((at(o.x) * dur).toLong()); pos = (at(o.x) * dur).toLong() } }
+                }
+                .pointerInput(player) {
+                    fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
+                    detectHorizontalDragGestures(
+                        onDragStart = { o -> dragging = at(o.x) },
+                        onDragEnd = { dragging?.let { f -> if (dur > 0) { player.seekTo((f * dur).toLong()); pos = (f * dur).toLong() } }; dragging = null },
+                        onDragCancel = { dragging = null },
+                    ) { change, _ -> change.consume(); dragging = at(change.position.x) }
+                },
+        ) {
+            val y = size.height / 2
+            drawLine(Color.White.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 2.dp.toPx())
+            drawLine(Color.White, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width * frac, y), strokeWidth = 2.dp.toPx())
+            drawCircle(Color.White, if (dragging != null) 8.dp.toPx() else 5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width * frac, y))
+        }
     }
 }

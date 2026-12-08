@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -138,7 +139,8 @@ private fun Player(vm: MusicViewModel) {
         // Small top row: Search songs (left) · Equalizer (right).
         var searching by remember { mutableStateOf(false) }
         var eqOpen by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        // Zero height: the buttons float in the corners and push nothing down.
+        Row(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(Alignment.Top, unbounded = true).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             IconButton(onClick = { searching = true }) { Icon(ZsIcons.Search, contentDescription = "Search songs", tint = Color.White) }
             if (vm.eq.available) IconButton(onClick = { eqOpen = true }) { Icon(ZsIcons.Lines, contentDescription = "Equalizer", tint = Color.White) }
         }

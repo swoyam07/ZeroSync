@@ -74,6 +74,8 @@ fun RecentsList(
     modifier: Modifier = Modifier,
     /** Hold the call button = choose SIM 1 / SIM 2. */
     onLongCall: (String) -> Unit = onCall,
+    /** Shown at the right end of the filter row (the Messages button). */
+    topEnd: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasCallLog(context)) }
@@ -103,27 +105,10 @@ fun RecentsList(
     val calls by produceState<List<RecentCall>?>(null, reload, ContactsStore.version, SpamList.version) {
         value = withContext(Dispatchers.IO) { runCatching { loadRecents(context) }.getOrDefault(emptyList()) }
     }
-    // Filter pills: All · Missed · Incoming · Outgoing, and Clear (removes the shown calls).
+    // Filter pills: All · Missed · In · Out, with the Messages button on the right.
     var filter by remember { mutableStateOf(RecentFilter.All) }
-    var confirmClear by remember { mutableStateOf(false) }
     val list = calls?.filter { filter.matches(it.type) }
     choosing?.let { num -> SaveChooser(num, onPick = { c -> choosing = null; onSave(c) }, onDismiss = { choosing = null }) }
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            containerColor = ZsColors.Surface,
-            title = { Text(if (filter == RecentFilter.All) "Clear all recent calls?" else "Clear ${filter.label.lowercase()} calls?", color = Color.White) },
-            text = { Text("They are removed from the phone's call history. This can't be undone.", color = ZsColors.OnSurface) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    clearCallLog(context, filter)
-                    reload++
-                }) { Text("Clear", color = MissedRed) }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = Color.White) } },
-        )
-    }
     Column(modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         com.zerosync.app.ui.PillSwitch(
@@ -133,14 +118,7 @@ fun RecentsList(
             onSelect = { filter = it },
             modifier = Modifier.weight(1f),
         )
-        Text(
-            "Clear",
-            color = if (list.isNullOrEmpty()) ZsColors.Secondary else Color.White,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
-                .clickable(enabled = !list.isNullOrEmpty()) { confirmClear = true }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        )
+        Box(Modifier.padding(start = 8.dp)) { topEnd() }
     }
     val modifier = Modifier.weight(1f)
     when {
@@ -182,19 +160,6 @@ enum class RecentFilter(val label: String) {
         Incoming -> listOf(CallLog.Calls.INCOMING_TYPE, CallLog.Calls.ANSWERED_EXTERNALLY_TYPE)
         Outgoing -> listOf(CallLog.Calls.OUTGOING_TYPE)
     }
-}
-
-/** Delete the calls of [filter] from Android's call history (default Phone app may do this). */
-private fun clearCallLog(context: Context, filter: RecentFilter) {
-    val types = filter.types
-    runCatching {
-        if (types == null) context.contentResolver.delete(CallLog.Calls.CONTENT_URI, null, null)
-        else context.contentResolver.delete(
-            CallLog.Calls.CONTENT_URI,
-            "${CallLog.Calls.TYPE} IN (${types.joinToString(",")})",
-            null,
-        )
-    }.onFailure { android.widget.Toast.makeText(context, "Couldn't clear calls", android.widget.Toast.LENGTH_SHORT).show() }
 }
 
 /** Android's own block list (works for calls AND SMS, system-wide). Default Phone app only. */

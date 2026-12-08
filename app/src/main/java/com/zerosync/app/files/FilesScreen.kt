@@ -383,13 +383,13 @@ fun FilesScreen(vm: FilesViewModel) {
             }
         }
     }
-    // Type picker: icon column at the bottom-right corner, in reach of the right thumb.
+    // Type picker: icon column on the right, centred between the top and the nav strip.
     KindRail(
         selected = vm.kind.takeIf { vm.panel == null },
         onSelect = { vm.kind = it; vm.panel = null },
         panel = vm.panel,
         onPanel = { vm.panel = it },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = NavClearance + 40.dp),
+        modifier = Modifier.align(Alignment.CenterEnd).statusBarsPadding().padding(end = 10.dp, top = 12.dp, bottom = NavClearance + 12.dp),
     )
     }
 }
