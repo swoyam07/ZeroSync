@@ -32,6 +32,7 @@ The developer is new to Kotlin/Android: explain briefly, keep code simple.
 - No data in/out to other apps: no exported components (except those Android requires
   for the default-dialer and default-SMS roles), no ContentProviders, no share intents, backups disabled.
   Exception: Camera's per-file Public switch copies a file to shared storage (user-approved).
+  Exception: Backup/Restore uses Android's "Save to…"/"Open…" picker, only for that feature (user-approved 2026-12-08).
 - Ask before adding ANY dependency, SDK, or Gradle plugin: use the `package-decision` skill.
 - Features with real trade-offs: ask priority first (see `package-decision` skill).
 - No animations by default. Approved exceptions: 120 ms pop-in of the music hold menu; 1.2 s count-up of the music time ring on open (display only); call answer-bar handle glide (≤180 ms); 200 ms slide of the camera mode strip (Passport · ID · PDF). No background work, services, or polling unless approved (approved: alarm scheduling + boot re-schedule + ringing service, see docs/features/alarm.md).
