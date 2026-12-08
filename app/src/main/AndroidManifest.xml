@@ -29,6 +29,14 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Recents: read the phone's own call history (read-only). -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- Recents "Clear" (removes calls from the history; user-approved 2026-12-08). -->
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <!-- Call audio picker: Bluetooth headset names (user-approved 2026-12-08). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Photos: set as wallpaper (user-approved 2026-12-08). -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Music equalizer / bass boost (Android's built-in audio effects; normal permission). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Phone: vibrate while a call rings (always). -->
@@ -131,6 +139,10 @@
         <receiver
             android:name=".phone.MissedCallActionReceiver"
             android:exported="false" />
+        <!-- Stopwatch notification buttons (Pause/Resume, Lap, Reset). -->
+        <receiver
+            android:name=".alarm.StopwatchReceiver"
+            android:exported="false" />
         <!-- APK install result from Android's installer (user-approved 2026-12-08). -->
         <receiver
             android:name=".files.InstallResultReceiver"
@@ -192,6 +204,9 @@
         </receiver>
         <receiver
             android:name=".sms.SmsSentReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".sms.SmsDeliveredReceiver"
             android:exported="false" />
         <service
             android:name=".sms.HeadlessSmsSendService"

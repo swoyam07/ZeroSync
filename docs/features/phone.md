@@ -80,3 +80,12 @@ screen" and "Display pop-up windows while running in the background" for ZeroSyn
 
 ## Done when
 Incoming and outgoing calls work on the Redmi Turbo 4, locked and unlocked.
+
+## Added 2026-12-08
+- Ear screen-off for every call (full screen, banner, call bar): proximity lock in CallManager, ear speaker only.
+- Audio picker: with Bluetooth / wired earphones the Audio button opens Phone · Speaker · Wired · each headset
+  (BLUETOOTH_CONNECT asked once). Android moves calls to a headset itself when it connects.
+- Call waiting: 2nd call → Hold & answer / End & answer / Decline. Then a row with the other call: Swap, Merge (if allowed).
+- Ring gets louder: from your ring volume to full over 30 s; restored when ringing stops. Never in Silent/Vibrate/DND.
+- Recents: pills All · Missed · In · Out + Clear (removes those calls from the history; WRITE_CALL_LOG).
+- Hold a Recents line: (Open contact) · Block / Unblock (Android's own block list: calls + SMS) · Spam · Save.

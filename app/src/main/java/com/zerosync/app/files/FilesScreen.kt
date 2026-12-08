@@ -9,7 +9,9 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.AlertDialog
@@ -110,8 +112,56 @@ fun FilesScreen(vm: FilesViewModel) {
     var confirmMany by remember { mutableStateOf(false) }
     LaunchedEffect(vm.kind) { selected = emptySet() } // switching type ends select mode
     BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
+    // Photos: Info box, and the crop screen (copy or wallpaper).
+    var photoInfo by remember { mutableStateOf<DocFile?>(null) }
+    var cropping by remember { mutableStateOf<Pair<DocFile, CropMode>?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    photoInfo?.let { PhotoInfoDialog(it) { photoInfo = null } }
+    cropping?.let { (doc, mode) ->
+        CropScreen(doc, mode, onDone = { cropping = null; vm.load() })
+        return
+    }
     options?.let { doc ->
-        if (doc.kind in setOf(DocKind.Pdf, DocKind.Word, DocKind.Ppt, DocKind.Excel, DocKind.Audio)) {
+        if (doc.kind == DocKind.Images) {
+            // Hold a photo: Info · Rotate · Crop · Wallpaper · Delete (edits are saved as copies).
+            AlertDialog(
+                onDismissRequest = { options = null },
+                containerColor = ZsColors.Surface,
+                title = { Text(doc.name, color = Color.White, maxLines = 2) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionButton(ZsIcons.Image, "Info", Color.Transparent, Color.White, ZsColors.Secondary, Modifier.weight(1f)) {
+                                photoInfo = doc; options = null
+                            }
+                            ActionButton(ZsIcons.Swap, "Rotate", Color.Transparent, Color.White, ZsColors.Secondary, Modifier.weight(1f)) {
+                                options = null
+                                scope.launch {
+                                    val path: String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        runCatching { PhotoTools.load(context, doc.uri)?.let { PhotoTools.saveCopy(context, doc, PhotoTools.rotated(it, 90), "rotated") } }.getOrNull()
+                                    }
+                                    android.widget.Toast.makeText(context, if (path != null) "Turned right, saved as ${path.substringAfterLast('/')}" else "Couldn't rotate", android.widget.Toast.LENGTH_SHORT).show()
+                                    vm.load()
+                                }
+                            }
+                            ActionButton(ZsIcons.Edit, "Crop", Color.Transparent, Color.White, ZsColors.Secondary, Modifier.weight(1f)) {
+                                cropping = doc to CropMode.Copy; options = null
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionButton(ZsIcons.Gallery, "Wallpaper", Color.Transparent, Color.White, ZsColors.Secondary, Modifier.weight(1f)) {
+                                cropping = doc to CropMode.Wallpaper; options = null
+                            }
+                            ActionButton(ZsIcons.Delete, "Delete", DeleteRed, Color.White, null, Modifier.weight(1f)) {
+                                toDelete = doc; options = null
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { options = null }) { Text("Cancel", color = ZsColors.Secondary) } },
+            )
+        } else if (doc.kind in setOf(DocKind.Pdf, DocKind.Word, DocKind.Ppt, DocKind.Excel, DocKind.Audio)) {
             AlertDialog(
                 onDismissRequest = { options = null },
                 containerColor = ZsColors.Surface,
@@ -184,7 +234,7 @@ fun FilesScreen(vm: FilesViewModel) {
             onDismissRequest = { confirmMany = false },
             containerColor = ZsColors.Surface,
             title = { Text("Delete ${selected.size} files?", color = Color.White) },
-            text = { Text("They will be removed from the phone.", color = ZsColors.OnSurface) },
+            text = { Text("They go to the Bin (Files → Bin) where you can restore them.", color = ZsColors.OnSurface) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -203,7 +253,7 @@ fun FilesScreen(vm: FilesViewModel) {
             onDismissRequest = { toDelete = null },
             containerColor = ZsColors.Surface,
             title = { Text("Delete this file?", color = Color.White) },
-            text = { Text("${doc.name}\nIt will be removed from the phone.", color = ZsColors.OnSurface) },
+            text = { Text("${doc.name}\nIt goes to the Bin (Files → Bin) where you can restore it.", color = ZsColors.OnSurface) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -220,6 +270,13 @@ fun FilesScreen(vm: FilesViewModel) {
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp, end = RailWidth)) {
+        // Search / Bin / Storage (from the right panel) replace the list while open.
+        when (vm.panel) {
+            FilesPanel.Search -> { SearchPanel(vm, onClose = { vm.panel = null }); return@Column }
+            FilesPanel.Bin -> { BinPanel(onClose = { vm.panel = null }, onChanged = { vm.load() }); return@Column }
+            FilesPanel.Storage -> { StoragePanel(vm, onClose = { vm.panel = null }); return@Column }
+            null -> {}
+        }
         // Books are marked inside the PDF list (white border), by file id.
         val bookIds = remember(Books.version) { Books.all(context).map { it.uri.lastPathSegment }.toSet() }
         val shown = when (vm.kind) {
@@ -328,8 +385,10 @@ fun FilesScreen(vm: FilesViewModel) {
     }
     // Type picker: icon column at the bottom-right corner, in reach of the right thumb.
     KindRail(
-        selected = vm.kind,
-        onSelect = { vm.kind = it },
+        selected = vm.kind.takeIf { vm.panel == null },
+        onSelect = { vm.kind = it; vm.panel = null },
+        panel = vm.panel,
+        onPanel = { vm.panel = it },
         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = NavClearance + 40.dp),
     )
     }
@@ -357,6 +416,8 @@ private fun MonthHeader(title: String) {
     )
 }
 
+internal fun kindIcon(k: DocKind) = k.icon()
+
 private fun DocKind.icon() = when (this) {
     DocKind.All -> ZsIcons.Folder
     DocKind.Pdf -> ZsIcons.Pdf
@@ -373,10 +434,17 @@ private fun DocKind.icon() = when (this) {
 
 /** Vertical panel of type icons (no text, no counts). Selected = white rounded square, black icon. */
 @Composable
-private fun KindRail(selected: DocKind, onSelect: (DocKind) -> Unit, modifier: Modifier = Modifier) {
+private fun KindRail(
+    selected: DocKind?,
+    onSelect: (DocKind) -> Unit,
+    panel: FilesPanel?,
+    onPanel: (FilesPanel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()) // scrolls on short screens
             .background(Color.Black.copy(alpha = 0.92f))
             .border(1.dp, ZsColors.Secondary, RoundedCornerShape(16.dp))
             .padding(5.dp),
@@ -395,7 +463,21 @@ private fun KindRail(selected: DocKind, onSelect: (DocKind) -> Unit, modifier: M
                 Icon(k.icon(), contentDescription = k.label, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(22.dp))
             }
         }
-        // Thin line, then the Timer icon (placeholder: does nothing yet).
+        // Thin line, then Search · Bin · Storage, then the Time icon.
+        Box(Modifier.padding(vertical = 2.dp).size(width = 26.dp, height = 1.dp).background(ZsColors.Secondary).align(Alignment.CenterHorizontally))
+        listOf(
+            Triple(FilesPanel.Search, ZsIcons.Search, "Search files"),
+            Triple(FilesPanel.Bin, ZsIcons.Delete, "Bin"),
+            Triple(FilesPanel.Storage, ZsIcons.Storage, "Storage"),
+        ).forEach { (p, icon, label) ->
+            val active = p == panel
+            Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (active) Color.White else Color.Transparent)
+                    .clickable { onPanel(p) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, contentDescription = label, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(22.dp)) }
+        }
         Box(Modifier.padding(vertical = 2.dp).size(width = 26.dp, height = 1.dp).background(ZsColors.Secondary).align(Alignment.CenterHorizontally))
         // Opens the Time screen (Calendar · Timer · Alarm).
         val context = androidx.compose.ui.platform.LocalContext.current

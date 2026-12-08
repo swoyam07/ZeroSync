@@ -38,6 +38,8 @@ class AlarmService : Service() {
         const val EXTRA_ID = "id"
         /** Calendar event id (rings like an alarm; shows the event title). */
         const val EXTRA_EVENT = "event"
+        /** The countdown timer ended. */
+        const val EXTRA_TIMER = "timer"
         private const val CHANNEL = "alarms"
         private const val NOTIFICATION_ID = 4001
         private const val AUTO_STOP_MS = 10 * 60_000L
@@ -57,7 +59,8 @@ class AlarmService : Service() {
         when (intent?.action) {
             ACTION_RING -> {
                 val eventId = intent.getIntExtra(EXTRA_EVENT, -1)
-                if (eventId > 0) ringEvent(eventId) else ring(id)
+                if (intent.getBooleanExtra(EXTRA_TIMER, false)) ringTimer()
+                else if (eventId > 0) ringEvent(eventId) else ring(id)
             }
             ACTION_STOP -> finish(snooze = false)
             ACTION_SNOOZE -> finish(snooze = true)
@@ -76,6 +79,14 @@ class AlarmService : Service() {
         eventId = id
         val h = if (e.allDay) com.zerosync.app.calendar.MORNING_HOUR else e.hour
         ring(-1, Alarm(id = -id, hour = h, minute = if (e.allDay) 0 else e.minute, soundName = e.title.ifBlank { "Event" }))
+    }
+
+    /** Countdown timer ended: ring like an alarm ("Timer"); +1 min or Stop. */
+    private fun ringTimer() {
+        Timer.rang(this)
+        eventId = -1
+        val now = java.util.Calendar.getInstance()
+        ring(-1, Alarm(id = Timer.RING_ID, hour = now.get(java.util.Calendar.HOUR_OF_DAY), minute = now.get(java.util.Calendar.MINUTE), soundName = "Timer"))
     }
 
     private fun ring(id: Int, given: Alarm? = null) {
@@ -97,14 +108,14 @@ class AlarmService : Service() {
             getSystemService(PowerManager::class.java).isInteractive
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(if (alarm.id < 0) "Event ${alarm.time12}" else "Alarm ${alarm.time12}") // event title stays off the lock screen
+            .setContentTitle(if (alarm.id == Timer.RING_ID) "Timer done" else if (alarm.id < 0) "Event ${alarm.time12}" else "Alarm ${alarm.time12}") // event title stays off the lock screen
             .setContentText("Tap to open")
             .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .setContentIntent(full)
-            .addAction(Notification.Action.Builder(null, if (alarm.id < 0) "Snooze" else "Snooze $SNOOZE_MINUTES min", action(ACTION_SNOOZE, 1)).build())
+            .addAction(Notification.Action.Builder(null, if (alarm.id == Timer.RING_ID) "+1 min" else if (alarm.id < 0) "Snooze" else "Snooze $SNOOZE_MINUTES min", action(ACTION_SNOOZE, 1)).build())
             // Type-to-stop alarms get no Stop button here: only typing the text stops them.
-            .apply { if (alarm.stopPhrase.isBlank()) addAction(Notification.Action.Builder(null, if (alarm.id < 0) "Complete" else "Stop", action(ACTION_STOP, 2)).build()) }
+            .apply { if (alarm.stopPhrase.isBlank()) addAction(Notification.Action.Builder(null, if (alarm.id < 0 && alarm.id != Timer.RING_ID) "Complete" else "Stop", action(ACTION_STOP, 2)).build()) }
             .apply { if (!unlocked || !AlarmOverlay.canShow(this@AlarmService)) setFullScreenIntent(full, true) }
             .build()
         runCatching {
@@ -160,7 +171,9 @@ class AlarmService : Service() {
         stopSound()
         ringing = null
         if (alarm != null) {
-            if (eventId > 0) {
+            if (alarm.id == Timer.RING_ID) {
+                if (snooze) Timer.snooze(this)
+            } else if (eventId > 0) {
                 // Event: snooze 5 min, or Stop = this occurrence is finished.
                 if (snooze) com.zerosync.app.calendar.EventScheduler.snooze(this, eventId)
                 else com.zerosync.app.calendar.EventStore.finish(this, eventId)

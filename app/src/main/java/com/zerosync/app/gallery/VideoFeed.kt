@@ -100,8 +100,8 @@ fun VideoFeed(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = close,
             containerColor = com.zerosync.app.ui.theme.ZsColors.Surface,
-            title = { androidx.compose.material3.Text(if (deleteStep == 1) (if (item.isVideo) "This video" else "This photo") else "Delete for good?", color = Color.White) },
-            text = if (deleteStep == 2) ({ androidx.compose.material3.Text("It is removed from the phone. This can't be undone.", color = com.zerosync.app.ui.theme.ZsColors.OnSurface) }) else null,
+            title = { androidx.compose.material3.Text(if (deleteStep == 1) (if (item.isVideo) "This video" else "This photo") else "Move to Bin?", color = Color.White) },
+            text = if (deleteStep == 2) ({ androidx.compose.material3.Text("You can restore it from Files → Bin.", color = com.zerosync.app.ui.theme.ZsColors.OnSurface) }) else null,
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { if (deleteStep == 1) deleteStep = 2 else { onDelete?.invoke(item); close() } },

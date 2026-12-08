@@ -44,3 +44,6 @@ Status: v0.1 implemented (code in `app/src/main/java/com/zerosync/app/sms/`). Te
 ## Pick a contact (New message)
 - Contact button next to the "To" number field opens saved contacts (search by name or number).
   One number = filled in right away; two or more = a box asks which number. Typing a number still works.
+
+## Delivery marks (2026-12-08)
+- Under your texts: Sending… → Sent → Delivered (delivery report), or "Failed – tap to retry".

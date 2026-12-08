@@ -47,3 +47,9 @@
 | INTERNET, ACCESS_NETWORK_STATE | (removed) | Stripped via tools:node="remove" |
 
 - 2026-12-08: Files may install APKs via PackageInstaller; REQUEST_INSTALL_PACKAGES approved by user.
+- 2026-12-08: Approved: BLUETOOTH_CONNECT (call audio picker), SET_WALLPAPER (photo → wallpaper), WRITE_CALL_LOG
+  (Recents Clear), MODIFY_AUDIO_SETTINGS (music EQ, normal permission).
+- 2026-12-08: Backup/Restore may use Android's own "Save to…"/"Open…" file picker — ONLY for this feature. Manual only,
+  password file (PBKDF2 + AES-GCM), contacts without photos, alarms, events, spam, favorites, settings. Restore adds, skips duplicates.
+- 2026-12-08: Ring volume ramp during ringing approved (timed steps only while ringing; volume restored after).
+- 2026-12-08: Recycle bin: deletes move to `ZeroSync/.bin` (shared) or private `bin` (Camera); no auto-delete.

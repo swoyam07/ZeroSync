@@ -103,8 +103,46 @@ fun RecentsList(
     val calls by produceState<List<RecentCall>?>(null, reload, ContactsStore.version, SpamList.version) {
         value = withContext(Dispatchers.IO) { runCatching { loadRecents(context) }.getOrDefault(emptyList()) }
     }
-    val list = calls
+    // Filter pills: All · Missed · Incoming · Outgoing, and Clear (removes the shown calls).
+    var filter by remember { mutableStateOf(RecentFilter.All) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val list = calls?.filter { filter.matches(it.type) }
     choosing?.let { num -> SaveChooser(num, onPick = { c -> choosing = null; onSave(c) }, onDismiss = { choosing = null }) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = ZsColors.Surface,
+            title = { Text(if (filter == RecentFilter.All) "Clear all recent calls?" else "Clear ${filter.label.lowercase()} calls?", color = Color.White) },
+            text = { Text("They are removed from the phone's call history. This can't be undone.", color = ZsColors.OnSurface) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    clearCallLog(context, filter)
+                    reload++
+                }) { Text("Clear", color = MissedRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = Color.White) } },
+        )
+    }
+    Column(modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.zerosync.app.ui.PillSwitch(
+            options = RecentFilter.entries,
+            selected = filter,
+            label = { it.label },
+            onSelect = { filter = it },
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "Clear",
+            color = if (list.isNullOrEmpty()) ZsColors.Secondary else Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
+                .clickable(enabled = !list.isNullOrEmpty()) { confirmClear = true }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
+    val modifier = Modifier.weight(1f)
     when {
         list == null -> Box(modifier.fillMaxSize())
         list.isEmpty() -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -116,16 +154,69 @@ fun RecentsList(
                     call,
                     // Hold: saved = open its contact; not saved = choose new or add to existing.
                     onLongClick = {
-                        if (call.number.isNotBlank()) {
-                            val saved = call.contact
-                            if (saved != null) onSave(saved) else choosing = localNumber(call.number)
-                        }
+                        if (call.number.isNotBlank()) choosing = localNumber(call.number)
                     },
                     onLongCall = { if (call.number.isNotBlank()) onLongCall(call.number) },
                 ) { if (call.number.isNotBlank()) onCall(call.number) }
             }
         }
     }
+    }
+}
+
+/** Recents filter pills. */
+enum class RecentFilter(val label: String) {
+    All("All"), Missed("Missed"), Incoming("In"), Outgoing("Out");
+
+    fun matches(type: Int) = when (this) {
+        All -> true
+        Missed -> type == CallLog.Calls.MISSED_TYPE || type == CallLog.Calls.REJECTED_TYPE || type == CallLog.Calls.BLOCKED_TYPE
+        Incoming -> type == CallLog.Calls.INCOMING_TYPE || type == CallLog.Calls.ANSWERED_EXTERNALLY_TYPE
+        Outgoing -> type == CallLog.Calls.OUTGOING_TYPE
+    }
+
+    /** Call-log types this filter covers (null = all). */
+    val types: List<Int>? get() = when (this) {
+        All -> null
+        Missed -> listOf(CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE)
+        Incoming -> listOf(CallLog.Calls.INCOMING_TYPE, CallLog.Calls.ANSWERED_EXTERNALLY_TYPE)
+        Outgoing -> listOf(CallLog.Calls.OUTGOING_TYPE)
+    }
+}
+
+/** Delete the calls of [filter] from Android's call history (default Phone app may do this). */
+private fun clearCallLog(context: Context, filter: RecentFilter) {
+    val types = filter.types
+    runCatching {
+        if (types == null) context.contentResolver.delete(CallLog.Calls.CONTENT_URI, null, null)
+        else context.contentResolver.delete(
+            CallLog.Calls.CONTENT_URI,
+            "${CallLog.Calls.TYPE} IN (${types.joinToString(",")})",
+            null,
+        )
+    }.onFailure { android.widget.Toast.makeText(context, "Couldn't clear calls", android.widget.Toast.LENGTH_SHORT).show() }
+}
+
+/** Android's own block list (works for calls AND SMS, system-wide). Default Phone app only. */
+internal object SystemBlock {
+    fun isBlocked(context: Context, number: String) =
+        runCatching { android.provider.BlockedNumberContract.isBlocked(context, number) }.getOrDefault(false)
+
+    fun block(context: Context, number: String) = runCatching {
+        context.contentResolver.insert(
+            android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
+            android.content.ContentValues().apply { put(android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number) },
+        )
+    }.isSuccess
+
+    fun unblock(context: Context, number: String) = runCatching {
+        context.contentResolver.delete(
+            android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
+            "${android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER} = ?",
+            arrayOf(number),
+        )
+        android.provider.BlockedNumberContract.unblock(context, number)
+    }.isSuccess
 }
 
 @Composable
@@ -189,9 +280,34 @@ private fun SaveChooser(number: String, onPick: (Contact) -> Unit, onDismiss: ()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ZsColors.Surface,
-        title = { Text("Save $number", color = Color.White) },
+        title = { Text(number, color = Color.White) },
         text = {
             Column {
+                // Already saved: open the contact (as before), plus Block / Spam below.
+                val saved = remember(contacts) { contacts.find { c -> c.numbers.any { localNumber(it.number) == number } } }
+                if (saved != null) Text(
+                    "👤  Open ${saved.name}",
+                    color = Color.White,
+                    modifier = Modifier.fillMaxWidth().clickable { onPick(saved) }.padding(vertical = 12.dp),
+                )
+                // Block in Android's own list: no ring, no SMS, from any app (system-wide).
+                var blocked by remember { mutableStateOf(SystemBlock.isBlocked(context, number)) }
+                Text(
+                    if (blocked) "✓  Unblock number" else "⛔  Block number (calls + SMS)",
+                    color = if (blocked) Color.White else Color(0xFFD32F2F),
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable {
+                            val ok = if (blocked) SystemBlock.unblock(context, number) else SystemBlock.block(context, number)
+                            if (ok) blocked = !blocked
+                            android.widget.Toast.makeText(
+                                context,
+                                if (!ok) "Couldn't change the block list" else if (blocked) "Blocked" else "Unblocked",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            onDismiss()
+                        }
+                        .padding(vertical = 12.dp),
+                )
                 // Spam on/off for this number.
                 val isSpam = remember(SpamList.version) { SpamList.isSpam(context, number) }
                 Text(
@@ -201,14 +317,14 @@ private fun SaveChooser(number: String, onPick: (Contact) -> Unit, onDismiss: ()
                         .clickable { if (isSpam) SpamList.remove(context, number) else SpamList.add(context, number); onDismiss() }
                         .padding(vertical = 12.dp),
                 )
-                Text(
+                if (saved == null) Text(
                     "+  New contact",
                     color = Color.White,
                     modifier = Modifier.fillMaxWidth()
                         .clickable { onPick(Contact(numbers = listOf(ContactNumber(number)))) }
                         .padding(vertical = 12.dp),
                 )
-                if (contacts.isNotEmpty()) {
+                if (saved == null && contacts.isNotEmpty()) {
                     Text("Add to existing", color = ZsColors.Secondary, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(contacts, key = { it.id }) { c ->

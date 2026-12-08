@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.telecom.Call
+import android.telecom.CallAudioState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -110,20 +111,7 @@ class CallActivity : ComponentActivity() {
                     if (CallManager.declining) finish() // close at once on decline
                     // Answered: the incoming banner is replaced by the call bar (CallService).
                 }
-                // Phone at the ear: screen off (proximity sensor), back on when taken away.
-                // Not while ringing (unanswered) or on speaker, like other call apps.
-                val earMode = call != null && state != Call.STATE_DISCONNECTED &&
-                    state != Call.STATE_SELECT_PHONE_ACCOUNT &&
-                    (state != Call.STATE_RINGING || CallManager.answering) && !CallManager.speaker
-                androidx.compose.runtime.DisposableEffect(earMode) {
-                    val pm = getSystemService(android.os.PowerManager::class.java)
-                    val lock = if (earMode && pm.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK))
-                        pm.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "ZeroSync:call").apply {
-                            setReferenceCounted(false); acquire()
-                        } else null
-                    // Release only once the phone is away from the ear, so the screen doesn't flash on.
-                    onDispose { lock?.release(android.os.PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }
-                }
+                // Phone at the ear = screen off: handled in CallManager for every call screen.
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     when (state) {
                         // Answered by swipe: show the in-call screen at once ("Calling…" until connected).
@@ -280,7 +268,55 @@ private fun IncomingCall() {
             Text("Message", color = Color.White, modifier = Modifier.padding(start = 8.dp))
         }
         }
-        AnswerBar(Modifier.padding(top = 20.dp, bottom = 72.dp))
+        // Already on a call (call waiting): three plain choices instead of the swipe bar.
+        if (CallManager.other != null) WaitingChoices(Modifier.padding(top = 20.dp, bottom = 72.dp))
+        else AnswerBar(Modifier.padding(top = 20.dp, bottom = 72.dp))
+    }
+}
+
+/** Second call ringing during a call: Hold & answer · End & answer · Decline. */
+@Composable
+private fun WaitingChoices(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        @Composable
+        fun Choice(text: String, fill: Color, content: Color, onClick: () -> Unit) = Box(
+            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(50)).background(fill).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = content) }
+        Choice("Hold current call & answer", Color.White, Color.Black) { CallManager.holdAndAnswer() }
+        Choice("End current call & answer", ZsColors.Surface, Color.White) { CallManager.endAndAnswer() }
+        Choice("Decline", EndRed, Color.White) { CallManager.decline() }
+    }
+}
+
+/** Two calls: the other one (on hold) with Swap, and Merge when the network allows it. */
+@Composable
+private fun OtherCallRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val o = CallManager.other ?: return
+    val number = o.details.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: "Unknown"
+    val name by androidx.compose.runtime.produceState(number, number) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ContactsStore.find(context, number)?.name ?: number }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(ZsColors.Surface).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Color.White, maxLines = 1)
+            Text(if (CallManager.otherState == Call.STATE_HOLDING) "On hold" else "Waiting", color = ZsColors.Secondary, style = MaterialTheme.typography.labelSmall)
+        }
+        if (CallManager.canMerge) Text(
+            "Merge", color = Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, ZsColors.Secondary, RoundedCornerShape(50))
+                .clickable { CallManager.merge() }.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+        Text(
+            "Swap", color = Color.Black,
+            modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                .clickable { CallManager.swap() }.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -410,6 +446,7 @@ private fun InCall() {
 
     Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         CallerHeader(status)
+        OtherCallRow()
         Spacer(Modifier.weight(1f))
         if (keypad) {
             Text(digits, color = Color.White, fontSize = 26.sp, modifier = Modifier.padding(bottom = 12.dp))
@@ -418,7 +455,7 @@ private fun InCall() {
             // One row of round buttons.
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ToggleKey("Mute", CallManager.muted, ZsIcons.MicOff) { CallManager.toggleMute() }
-                ToggleKey("Speaker", CallManager.speaker, ZsIcons.Volume) { CallManager.toggleSpeaker() }
+                AudioKey()
                 ToggleKey("Keypad", false, ZsIcons.Dialpad) { keypad = true }
                 ToggleKey("Hold", state == Call.STATE_HOLDING, ZsIcons.Pause) { CallManager.toggleHold() }
             }
@@ -433,6 +470,68 @@ private fun InCall() {
             ) { Icon(ZsIcons.CallEnd, contentDescription = "End call", tint = Color.White, modifier = Modifier.size(34.dp)) }
         }
     }
+}
+
+/**
+ * Speaker button. Only phone + speaker possible = on/off as before. Bluetooth or wired
+ * earphones connected = tap opens a choice: Phone / Speaker / Wired / each Bluetooth headset.
+ * (Android itself moves the call to a Bluetooth headset when one connects.)
+ */
+@Composable
+private fun AudioKey() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val routes = CallManager.routes
+    val extra = routes and (CallAudioState.ROUTE_BLUETOOTH or CallAudioState.ROUTE_WIRED_HEADSET) != 0
+    var open by remember { mutableStateOf(false) }
+    val askBt = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { open = true }
+    val label = when (CallManager.route) {
+        CallAudioState.ROUTE_BLUETOOTH -> "Bluetooth"
+        CallAudioState.ROUTE_WIRED_HEADSET -> "Earphones"
+        CallAudioState.ROUTE_SPEAKER -> "Speaker"
+        else -> "Phone"
+    }
+    ToggleKey("Audio: $label", CallManager.route != CallAudioState.ROUTE_EARPIECE, ZsIcons.Volume) {
+        if (!extra) CallManager.toggleSpeaker()
+        else if (context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            askBt.launch(android.Manifest.permission.BLUETOOTH_CONNECT) // once, for headset names
+        else open = true
+    }
+    if (!open) return
+    val close = { open = false }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        containerColor = ZsColors.Surface,
+        title = { Text("Call sound", color = Color.White) },
+        text = {
+            Column {
+                @Composable
+                fun Choice(text: String, on: Boolean, pick: () -> Unit) = Text(
+                    (if (on) "✓  " else "     ") + text,
+                    color = Color.White,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(); close() }.padding(vertical = 12.dp, horizontal = 8.dp),
+                )
+                val r = CallManager.route
+                if (routes and CallAudioState.ROUTE_EARPIECE != 0) Choice("Phone", r == CallAudioState.ROUTE_EARPIECE) { CallManager.setRoute(CallAudioState.ROUTE_EARPIECE) }
+                Choice("Speaker", r == CallAudioState.ROUTE_SPEAKER) { CallManager.setRoute(CallAudioState.ROUTE_SPEAKER) }
+                if (routes and CallAudioState.ROUTE_WIRED_HEADSET != 0) Choice("Wired earphones", r == CallAudioState.ROUTE_WIRED_HEADSET) { CallManager.setRoute(CallAudioState.ROUTE_WIRED_HEADSET) }
+                if (routes and CallAudioState.ROUTE_BLUETOOTH != 0) {
+                    val devices = CallManager.btDevices
+                    if (devices.isEmpty()) Choice("Bluetooth", r == CallAudioState.ROUTE_BLUETOOTH) { CallManager.setRoute(CallAudioState.ROUTE_BLUETOOTH) }
+                    devices.forEach { d ->
+                        @android.annotation.SuppressLint("MissingPermission")
+                        val name = runCatching { d.name }.getOrNull() ?: "Bluetooth"
+                        Choice(name, r == CallAudioState.ROUTE_BLUETOOTH && CallManager.btActive?.address == d.address) {
+                            CallManager.setRoute(CallAudioState.ROUTE_BLUETOOTH, d)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = close) { Text("Cancel", color = ZsColors.Secondary) } },
+    )
 }
 
 /** Rounded-square button: white when on, outlined when off. With [icon]: icon only (label = description). */

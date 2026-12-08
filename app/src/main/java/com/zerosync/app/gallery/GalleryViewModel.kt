@@ -268,18 +268,11 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** "Delete" = move into the Bin (Files → Bin to restore or delete for good). */
     private fun deleteFromPhone(item: MediaItem): Boolean {
-        val resolver = getApplication<Application>().contentResolver
-        if (runCatching { resolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)) return true
-        // Fallback with "All files access": delete the file itself, then the stale entry.
-        val path = runCatching {
-            resolver.query(item.uri, arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)
-                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        }.getOrNull() ?: return false
-        val file = java.io.File(path)
-        if (!file.exists() || !file.delete()) return false
-        runCatching { resolver.delete(item.uri, null, null) }
-        return true
+        val app = getApplication<Application>()
+        val path = com.zerosync.app.files.RecycleBin.pathOf(app, item.uri) ?: return false
+        return com.zerosync.app.files.RecycleBin.moveToBin(app, path)
     }
 
     /** Back from the feed = the folder's grid (overview). Back again = all folders. */

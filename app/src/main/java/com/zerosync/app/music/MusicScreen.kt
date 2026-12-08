@@ -135,6 +135,15 @@ private fun Player(vm: MusicViewModel) {
             .padding(top = 12.dp, bottom = NavBarClearance),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Small top row: Search songs (left) · Equalizer (right).
+        var searching by remember { mutableStateOf(false) }
+        var eqOpen by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            IconButton(onClick = { searching = true }) { Icon(ZsIcons.Search, contentDescription = "Search songs", tint = Color.White) }
+            if (vm.eq.available) IconButton(onClick = { eqOpen = true }) { Icon(ZsIcons.Lines, contentDescription = "Equalizer", tint = Color.White) }
+        }
+        if (searching) SongSearch(vm, onClose = { searching = false })
+        if (eqOpen) EqDialog(vm.eq, onClose = { eqOpen = false })
 
         // Big round cover with the time bar wrapped around it as a ring of bars (sound wave).
         // Tapping the cover pauses / resumes the song you HEAR, even while another song or folder
@@ -287,6 +296,75 @@ private fun Player(vm: MusicViewModel) {
 }
 
 /** Folder boxes shown while holding the button and dragging down. Highlighted = picked on lift. */
+/** Search every song by title or artist; tap = play it (its folder becomes the current one). */
+@Composable
+private fun SongSearch(vm: MusicViewModel, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val all = remember(vm.folders) { vm.folders.flatMap { f -> f.songs.map { f to it } } }
+    val results = remember(query, all) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) emptyList() else all.filter { (_, s) -> s.title.lowercase().contains(q) || s.artist.lowercase().contains(q) }.take(200)
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().padding(top = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(ZsIcons.Back, contentDescription = "Back", tint = Color.White) }
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(ZsColors.Surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    if (query.isEmpty()) Text("Song or artist", color = ZsColors.Secondary)
+                    androidx.compose.foundation.text.BasicTextField(
+                        query, { query = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+                items(results.size) { i ->
+                    val (folder, s) = results[i]
+                    Column(Modifier.fillMaxWidth().clickable { vm.playSong(folder, s); onClose() }.padding(horizontal = 24.dp, vertical = 10.dp)) {
+                        Text(s.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${s.artist} · ${folder.name}", color = ZsColors.Secondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** EQ preset + bass boost for the output in use now (speaker / wired / Bluetooth). */
+@Composable
+private fun EqDialog(eq: MusicEq, onClose: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = ZsColors.Surface,
+        title = { Text("Equalizer · ${eq.output.label}", color = Color.White) },
+        text = {
+            Column {
+                Text("Sound", color = ZsColors.Secondary, style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EqPreset.entries.forEach { p -> EqChip(p.label, eq.preset == p, Modifier.weight(1f)) { eq.choose(p) } }
+                }
+                Text("Bass boost", color = ZsColors.Secondary, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BassLevel.entries.forEach { b -> EqChip(b.label, eq.bassLevel == b, Modifier.weight(1f)) { eq.chooseBass(b) } }
+                }
+                Text("Saved for ${eq.output.label.lowercase()}; switches by itself when you plug in or connect.", color = ZsColors.Secondary, style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Done", color = Color.White) } },
+    )
+}
+
+@Composable
+private fun EqChip(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else Color.Black)
+            .border(1.dp, ZsColors.Secondary, RoundedCornerShape(50)).clickable(onClick = onClick).padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (on) Color.Black else Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+}
+
 /** Sleep timer choices in minutes; null = off. */
 private val SleepChoices = listOf(null, 30, 60, 120, 300)
 

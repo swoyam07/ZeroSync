@@ -398,7 +398,11 @@ private fun ConversationScreen(start: String, startText: String = "", onBack: ()
                             .clip(RoundedCornerShape(18.dp))
                             .background(if (m.incoming) ZsColors.Surface else Color.White)
                             // Hold a message = Copy / Delete (only that message, not the chat).
-                            .combinedClickable(onClick = {}, onLongClick = { menuFor = m })
+                            // Failed: tap = send again.
+                            .combinedClickable(
+                                onClick = { if (m.failed) scope.launch { withContext(Dispatchers.IO) { SmsStore.retry(context, m) } } },
+                                onLongClick = { menuFor = m },
+                            )
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         // SAFETY: plain text only. Links are NOT clickable (no auto-linking), nothing in a
@@ -406,7 +410,13 @@ private fun ConversationScreen(start: String, startText: String = "", onBack: ()
                         Text(m.body, color = if (m.incoming) Color.White else Color.Black)
                         Text(
                             java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(m.date)) +
-                                if (m.failed) " · Not sent" else "",
+                                when {
+                                    m.incoming -> ""
+                                    m.failed -> " · Failed – tap to retry"
+                                    m.sending -> " · Sending…"
+                                    m.delivered -> " · Delivered"
+                                    else -> " · Sent"
+                                },
                             color = if (m.failed) Color(0xFFD32F2F) else if (m.incoming) ZsColors.Secondary else Color.DarkGray,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(top = 4.dp),

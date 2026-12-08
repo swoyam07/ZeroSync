@@ -16,7 +16,13 @@ import androidx.core.content.ContextCompat
 import com.zerosync.app.phone.localNumber
 
 /** One text message. [incoming] = received, else sent by you. */
-data class Sms(val id: Long, val address: String, val body: String, val date: Long, val incoming: Boolean, val read: Boolean, val failed: Boolean)
+data class Sms(
+    val id: Long, val address: String, val body: String, val date: Long, val incoming: Boolean, val read: Boolean, val failed: Boolean,
+    /** Sent by you: still going out (outbox). */
+    val sending: Boolean = false,
+    /** Sent by you: the other phone confirmed it (delivery report). */
+    val delivered: Boolean = false,
+)
 
 /** One conversation: the newest message of a thread + how many are unread. */
 data class Conversation(val threadId: Long, val address: String, val last: Sms, val unread: Int)
@@ -36,7 +42,7 @@ object SmsStore {
     private val uri = Telephony.Sms.CONTENT_URI
     private val columns = arrayOf(
         Telephony.Sms._ID, Telephony.Sms.THREAD_ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY,
-        Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ,
+        Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ, Telephony.Sms.STATUS,
     )
 
     fun canRead(context: Context) =
@@ -150,11 +156,21 @@ object SmsStore {
             Intent(context, SmsSentReceiver::class.java).setData(row),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Delivery report: the network tells us when the other phone got it ("Delivered").
+        val delivered = PendingIntent.getBroadcast(
+            context, (row?.lastPathSegment?.toIntOrNull() ?: 0),
+            Intent(context, SmsDeliveredReceiver::class.java).setData(row),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val sms = smsManager(context)
         val parts = sms.divideMessage(body)
         runCatching {
-            if (parts.size == 1) sms.sendTextMessage(address, null, body, sent, null)
-            else sms.sendMultipartTextMessage(address, null, parts, ArrayList(List(parts.size) { i -> if (i == parts.lastIndex) sent else null }), null)
+            if (parts.size == 1) sms.sendTextMessage(address, null, body, sent, delivered)
+            else sms.sendMultipartTextMessage(
+                address, null, parts,
+                ArrayList(List(parts.size) { i -> if (i == parts.lastIndex) sent else null }),
+                ArrayList(List(parts.size) { i -> if (i == parts.lastIndex) delivered else null }),
+            )
         }.onFailure { markSent(context, row, ok = false) }
     }
 
@@ -165,6 +181,26 @@ object SmsStore {
         }
         runCatching { context.contentResolver.update(row, values, null, null) }
         changed()
+    }
+
+    /** Delivery report arrived: mark the sent text Delivered (or failed to deliver). */
+    internal fun markDelivered(context: Context, row: android.net.Uri?, pdu: ByteArray?, format: String?) {
+        row ?: return
+        // Status in the report: 0x00–0x1F = delivered, 0x20–0x3F = still trying, 0x40+ = failed.
+        val status = runCatching { android.telephony.SmsMessage.createFromPdu(pdu, format).status }.getOrDefault(0)
+        val value = when {
+            status >= 0x40 -> Telephony.Sms.STATUS_FAILED
+            status >= 0x20 -> Telephony.Sms.STATUS_PENDING
+            else -> Telephony.Sms.STATUS_COMPLETE
+        }
+        runCatching { context.contentResolver.update(row, ContentValues().apply { put(Telephony.Sms.STATUS, value) }, null, null) }
+        changed()
+    }
+
+    /** Failed text: send it again (the old failed copy is replaced by the new one). */
+    fun retry(context: Context, m: Sms) {
+        delete(context, m.id)
+        send(context, m.address, m.body)
     }
 
     /** SMS sender for the default SIM; if the phone asks each time, the first active SIM. */
@@ -189,6 +225,8 @@ object SmsStore {
             incoming = type == Telephony.Sms.MESSAGE_TYPE_INBOX,
             read = getInt(6) == 1,
             failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED,
+            sending = type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || type == Telephony.Sms.MESSAGE_TYPE_QUEUED,
+            delivered = getInt(7) == Telephony.Sms.STATUS_COMPLETE,
         )
     }
 }

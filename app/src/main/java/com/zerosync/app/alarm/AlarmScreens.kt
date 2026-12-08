@@ -101,8 +101,9 @@ class AlarmActivity : ComponentActivity() {
                         resetKey = typing,
                         modifier = Modifier.padding(bottom = 72.dp),
                         // Calendar events: "Snooze" / "Complete" (alarms keep "Snooze 5" / "Stop").
-                        snoozeLabel = if ((alarm?.id ?: 0) < 0) "Snooze" else "Snooze $SNOOZE_MINUTES",
+                        snoozeLabel = if (alarm?.id == Timer.RING_ID) "+1 min" else if ((alarm?.id ?: 0) < 0) "Snooze" else "Snooze $SNOOZE_MINUTES",
                         stopLabel = when {
+                            alarm?.id == Timer.RING_ID -> "Stop"
                             (alarm?.id ?: 0) < 0 -> "Complete"
                             phrase.isNotBlank() -> "Type to stop"
                             else -> "Stop"
@@ -230,8 +231,8 @@ object AlarmOverlay {
                                 else context.startActivity(Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             },
                             compact = true,
-                            snoozeLabel = if (alarm.id < 0) "Snooze" else "Snooze $SNOOZE_MINUTES",
-                            stopLabel = if (alarm.id < 0) "Complete" else if (alarm.stopPhrase.isNotBlank()) "Type" else "Stop",
+                            snoozeLabel = if (alarm.id == Timer.RING_ID) "+1 min" else if (alarm.id < 0) "Snooze" else "Snooze $SNOOZE_MINUTES",
+                            stopLabel = if (alarm.id == Timer.RING_ID) "Stop" else if (alarm.id < 0) "Complete" else if (alarm.stopPhrase.isNotBlank()) "Type" else "Stop",
                         )
                     }
                 }

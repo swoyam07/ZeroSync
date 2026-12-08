@@ -52,6 +52,15 @@ class SmsSentReceiver : BroadcastReceiver() {
     }
 }
 
+/** Delivery report from the network: marks the text "Delivered". Not exported. */
+class SmsDeliveredReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pdu = intent.getByteArrayExtra("pdu")
+        val format = intent.getStringExtra("format")
+        Thread { SmsStore.markDelivered(context, intent.data, pdu, format) }.start()
+    }
+}
+
 /** "Reply with a message" from a call screen (system-only). Sends the quick text. */
 class HeadlessSmsSendService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null

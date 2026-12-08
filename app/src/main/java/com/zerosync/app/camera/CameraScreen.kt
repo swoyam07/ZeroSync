@@ -654,7 +654,7 @@ private fun ConfirmDelete(doc: SavedDoc, onDelete: () -> Unit, onDismiss: () -> 
         onDismissRequest = onDismiss,
         containerColor = ZsColors.Surface,
         title = { Text("Delete this file?", color = Color.White) },
-        text = { Text("${doc.file.name}\nIt will be removed for good.", color = ZsColors.OnSurface) },
+        text = { Text("${doc.file.name}\nIt goes to the Bin (Files → Bin) where you can restore it.", color = ZsColors.OnSurface) },
         confirmButton = {
             Button(
                 onClick = { onDelete(); onDismiss() },

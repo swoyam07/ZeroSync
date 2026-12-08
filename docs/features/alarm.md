@@ -45,3 +45,12 @@ Status: Alarm v0.1 implemented (`app/src/main/java/com/zerosync/app/alarm/`). No
   on the lock screen the title is hidden ("Unlock to see the event"). Stop = finished.
 - Storage: encrypted (hardware Keystore key shared with contacts), app-private.
 - Re-scheduled (and reminders re-posted) by the same boot receiver.
+
+## Stopwatch (2026-12-08)
+- Time screen tab: Calendar · Alarm · Stopwatch. Start/Pause · Lap · Reset; works from clock time (no service).
+- Notification while running/paused: pops up once on start, stays in the bar + lock screen; Pause/Resume · Lap · Reset.
+
+## Timer (2026-12-08)
+- Tab: Calendar · Alarm · Timer · Stopwatch. Set h/min/sec (▲▼, sec in 5 s steps) or 1/3/5/10/15/30 min; Start.
+- Running: Pause/Resume · +1 min · Cancel. End is an Android alarm clock (no service meanwhile); rings like an alarm
+  ("Timer done", +1 min / Stop). Notification counts down (pops once, bar + lock screen) with the same buttons.

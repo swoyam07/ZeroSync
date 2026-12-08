@@ -54,3 +54,9 @@ Status: v0.1 implemented (code in `app/src/main/java/com/zerosync/app/music/`).
 
 ## Done when
 - Plays on Redmi Turbo 4 with screen off; wheels tick + vibrate; folder filter works.
+
+## Added 2026-12-08
+- Top row: Search (title / artist, tap = play) · Equalizer (Normal / Bass / Vocal / Treble + bass boost Off / Low / High),
+  saved per output (speaker / wired / Bluetooth), switches by itself on plug-in / connect.
+- Earphones out / Bluetooth gone = pause (ExoPlayer "becoming noisy", already on). Lock-screen controls: MediaStyle
+  notification + MediaSession (play/pause/next/previous/seek, earphone button) — to be checked on the phone.

@@ -56,3 +56,14 @@ Status: v0.1 implemented (code in `app/src/main/java/com/zerosync/app/files/`). 
 - .html/.htm get their own tab (</> icon). Opens in Android's built-in WebView: buttons + JavaScript work.
 - Fully offline and boxed in: http/https requests blocked, no JS bridge to the app, website links do
   nothing (never open other apps). Pictures/styles/scripts next to the file load.
+
+## Bin, Search, Storage, ZIP, photo tools (2026-12-08)
+- Right panel, under the types: Search · Bin · Storage (panel scrolls on short screens).
+- Bin: every delete (Files, Gallery feed, Camera) moves the file to the Bin; no time limit.
+  Phone files → `ZeroSync/.bin` (+ .nomedia, hidden from all lists); Camera files → private `bin` folder.
+  Tap = select; Restore / Delete for the selection; hold = Restore / Delete one; Empty = delete all. Deleting in the Bin is final.
+- Search: one box over all files, by name. Storage: used/free bar (grays) + size per type, Bin, apps & system.
+- ZIP: tap a .zip → list → Extract all / tap one file. Extracts into the zip's folder, " (1)" on name clash.
+- Hold a photo (Images tab): Info (date, size, resolution, camera, GPS) · Rotate (copy) · Crop (copy) ·
+  Wallpaper (screen-shaped crop → Home / Lock / Both; SET_WALLPAPER). Original never changed.
+- Backup / Restore buttons in Storage: see docs/decisions.md.

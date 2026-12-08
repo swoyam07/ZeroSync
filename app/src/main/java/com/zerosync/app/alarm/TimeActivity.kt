@@ -76,10 +76,14 @@ import java.util.Calendar
 
 /**
  * Time screen, opened from the clock icon in the File section (not in the main nav).
- * Tabs: Calendar · Alarm (default) — tap the pill or swipe sideways.
+ * Tabs: Calendar · Alarm (default) · Timer · Stopwatch — tap the pill or swipe sideways.
  */
 class TimeActivity : ComponentActivity() {
-    companion object { const val EXTRA_TAB = "tab" }
+    companion object {
+        const val EXTRA_TAB = "tab"
+        const val TAB_TIMER = 2
+        const val TAB_STOPWATCH = 3
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -89,7 +93,7 @@ class TimeActivity : ComponentActivity() {
     }
 }
 
-private val Tabs = listOf("Calendar", "Alarm")
+private val Tabs = listOf("Calendar", "Alarm", "Timer", "Stopwatch")
 
 @Composable
 private fun TimeScreen(startTab: Int, onClose: () -> Unit) {
@@ -122,6 +126,8 @@ private fun TimeScreen(startTab: Int, onClose: () -> Unit) {
         }
         when (tab) {
             1 -> AlarmTab()
+            2 -> TimerTab()
+            3 -> StopwatchTab()
             else -> com.zerosync.app.calendar.CalendarTab()
         }
     }

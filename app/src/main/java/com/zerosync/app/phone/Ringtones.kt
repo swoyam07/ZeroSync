@@ -107,11 +107,42 @@ object CallRinger {
                 setDataSource(context, def); isLooping = true; prepare(); start()
             }
         }
+        if (player != null) rampUp(audio)
+    }
+
+    // ---- Ring gets louder: from your ring volume up to full over 30 s (user-approved 2026-12-08).
+    // Only in Normal mode (Silent / Vibrate / Do Not Disturb returned above). Already full = nothing.
+    // Your own volume comes back when the ringing stops (answered, declined, missed).
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var audioRef: AudioManager? = null
+    private var savedVolume = -1
+
+    private fun rampUp(audio: AudioManager) {
+        val stream = AudioManager.STREAM_RING
+        val start = audio.getStreamVolume(stream)
+        val max = audio.getStreamMaxVolume(stream)
+        if (start >= max || start == 0) return
+        audioRef = audio
+        savedVolume = start
+        val steps = max - start
+        val stepMs = 30_000L / steps
+        for (i in 1..steps) {
+            handler.postDelayed({ runCatching { audio.setStreamVolume(stream, start + i, 0) } }, stepMs * i)
+        }
+    }
+
+    private fun restoreVolume() {
+        handler.removeCallbacksAndMessages(null)
+        val audio = audioRef ?: return
+        if (savedVolume >= 0) runCatching { audio.setStreamVolume(AudioManager.STREAM_RING, savedVolume, 0) }
+        audioRef = null
+        savedVolume = -1
     }
 
     fun stop() {
         runCatching { player?.stop(); player?.release() }
         player = null
+        restoreVolume()
     }
 }
 

@@ -56,7 +56,8 @@ class MediaRepository(private val resolver: ContentResolver) {
             MediaStore.MediaColumns.DATE_ADDED,
         )
         val result = ArrayList<MediaItem>()
-        resolver.query(collection, projection, null, null, null)?.use { c ->
+        // Files in ZeroSync's Bin are hidden.
+        resolver.query(collection, projection, "${MediaStore.MediaColumns.DATA} NOT LIKE ?", arrayOf("%/ZeroSync/.bin/%"), null)?.use { c ->
             val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val bucketIdCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_ID)
             val bucketNameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)

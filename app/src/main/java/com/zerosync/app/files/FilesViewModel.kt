@@ -52,6 +52,8 @@ sealed interface DocContent {
     data class Video(val uri: Uri) : DocContent
     /** [path] = the file on the phone, so pictures/styles next to it load too. */
     data class Html(val path: String) : DocContent
+    /** A .zip: its path and the files inside. */
+    data class Zip(val path: String, val entries: List<ZipEntryInfo>) : DocContent
 }
 
 /** Biggest text file we show (bigger ones are cut). */
@@ -61,6 +63,9 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     private val resolver = app.contentResolver
 
     var kind by mutableStateOf(DocKind.Pdf)
+
+    /** Search / Bin / Storage open instead of a file type (null = the type's list). */
+    var panel by mutableStateOf<FilesPanel?>(null)
 
     /** Last scroll spot (tab, first item, offset) so Back from a file returns to it. */
     var savedScroll: Triple<DocKind, Int, Int>? = null
@@ -103,8 +108,9 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
         val out = ArrayList<DocFile>()
         resolver.query(
             collection, projection,
-            "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL", // folders have no type
-            null,
+            // Folders have no type; files in the Bin are hidden.
+            "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL AND ${MediaStore.Files.FileColumns.DATA} NOT LIKE ?",
+            arrayOf("%/ZeroSync/.bin/%"),
             "${MediaStore.Files.FileColumns.DATE_ADDED} ASC",
         )?.use { c ->
             while (c.moveToNext() && out.size < 20000) {
@@ -125,8 +131,9 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     private fun query(): List<DocFile> {
         val byExt = DocKind.entries.flatMap { k -> k.exts.map { it to k } }.toMap()
         val nameCol = MediaStore.Files.FileColumns.DISPLAY_NAME
-        val selection = byExt.keys.joinToString(" OR ") { "$nameCol LIKE ?" }
-        val args = byExt.keys.map { "%.$it" }.toTypedArray()
+        // Files in the Bin are hidden.
+        val selection = "(" + byExt.keys.joinToString(" OR ") { "$nameCol LIKE ?" } + ") AND ${MediaStore.Files.FileColumns.DATA} NOT LIKE ?"
+        val args = (byExt.keys.map { "%.$it" } + "%/ZeroSync/.bin/%").toTypedArray()
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
             MediaStore.Files.FileColumns._ID,
@@ -183,6 +190,10 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun read(doc: DocFile): DocContent {
+        if (doc.ext == "zip") {
+            val path = RecycleBin.pathOf(getApplication(), doc.uri) ?: error("Can't open this file")
+            return DocContent.Zip(path, ZipTools.list(path))
+        }
         if (doc.kind == DocKind.All) return DocContent.Failed("No preview for .${doc.ext} files. ZeroSync only lists them.")
         if (!doc.canPreview) {
             return DocContent.Failed("Old .${doc.ext} format can't be previewed. Save it as .${doc.ext}x to view it.")
@@ -247,22 +258,10 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Delete through Android's media list; if that refuses (common for non-media files like
-     * .zip/.apk), delete the real file by its path ("All files access" allows this) and then
-     * remove its entry from the list.
-     */
+    /** "Delete" = move into the Bin (restore or delete for good from there). */
     private fun deleteFile(doc: DocFile): Boolean {
-        if (runCatching { resolver.delete(doc.uri, null, null) > 0 }.getOrDefault(false)) return true
-        val path = runCatching {
-            resolver.query(doc.uri, arrayOf(MediaStore.Files.FileColumns.DATA), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        }.getOrNull() ?: return false
-        val file = java.io.File(path)
-        if (!file.exists() || !file.delete()) return false
-        runCatching { resolver.delete(doc.uri, null, null) } // drop the stale entry
-        return true
+        val path = RecycleBin.pathOf(getApplication(), doc.uri) ?: return false
+        return RecycleBin.moveToBin(getApplication(), path)
     }
 
     /**

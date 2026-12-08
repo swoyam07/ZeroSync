@@ -128,9 +128,9 @@ class CameraRepository(private val context: Context) {
         publicCopies.edit { remove(doc.file.name) }
     }
 
-    /** Delete for good: shared copy (if any) and the private file. */
+    /** Delete = shared copy removed (if any) and the private file moved into ZeroSync's private Bin. */
     fun delete(doc: SavedDoc) {
         makePrivate(doc)
-        doc.file.delete()
+        if (!com.zerosync.app.files.RecycleBin.moveToBin(context, doc.file.absolutePath)) doc.file.delete()
     }
 }

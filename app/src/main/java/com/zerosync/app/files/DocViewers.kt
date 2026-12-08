@@ -109,6 +109,7 @@ fun DocViewer(doc: DocFile, content: DocContent, onBack: () -> Unit) {
             }
             is DocContent.Video -> VideoView(content.uri)
             is DocContent.Html -> HtmlView(content.path)
+            is DocContent.Zip -> ZipView(content.path, content.entries)
         }
         // Small back button + name, top-left, over the content.
         Row(

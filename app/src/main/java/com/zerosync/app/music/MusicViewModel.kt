@@ -42,6 +42,10 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         .setWakeMode(C.WAKE_MODE_LOCAL)    // keep CPU awake only while playing (screen off)
         .build()
 
+    /** Equalizer + bass boost (saved per output: speaker / wired / Bluetooth). */
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+    val eq = MusicEq(app, player.audioSessionId)
+
     var folders by mutableStateOf(emptyList<MusicFolder>())
         private set
     /** Folder picked in the dropdown; only its songs are played. */
@@ -180,6 +184,15 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             loadIntoPlayer(folder, 0)
             player.play()
         }
+    }
+
+    /** Search result tapped: show its folder and play that song. */
+    fun playSong(folder: MusicFolder, song: Song) {
+        val index = folder.songs.indexOf(song).coerceAtLeast(0)
+        selectedFolderId = folder.id
+        previewIndex = null
+        loadIntoPlayer(folder, index)
+        player.play()
     }
 
     /** Put a folder's songs in the player, at song [index], paused. */
@@ -349,6 +362,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     /** App left (home / app switch) with the screen still on: pause. Screen off keeps playing. */
 
     override fun onCleared() {
+        eq.release()
         bar.release()
         player.release()
     }

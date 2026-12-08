@@ -77,7 +77,9 @@ class CallService : InCallService() {
         CallVibration.stop(this)
         CallRinger.stop()
         CallManager.removed(call)
-        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        // Another call still going (call waiting): keep its call bar, else remove the bar.
+        if (CallManager.call != null) runCatching { showReturnBar(this) }
+        else getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     }
 
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
@@ -232,7 +234,9 @@ class CallService : InCallService() {
                 .setContentIntent(tap)
                 .setFullScreenIntent(tap, true)
             if (!ringing && CallManager.connectedAt > 0) {
-                b.setWhen(CallManager.connectedAt).setUsesChronometer(true).setShowWhen(true)
+                // connectedAt is time-since-boot; the notification wants clock time.
+                val startedAt = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - CallManager.connectedAt)
+                b.setWhen(startedAt).setUsesChronometer(true).setShowWhen(true)
             }
             runCatching { nm.notify(NOTIFICATION_ID, b.build()) }
                 .onFailure { android.util.Log.w("ZeroSync", "call bar failed", it) }
