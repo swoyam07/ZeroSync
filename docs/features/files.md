@@ -46,3 +46,8 @@ Status: v0.1 implemented (code in `app/src/main/java/com/zerosync/app/files/`). 
 - No libraries: java.util.zip + Android XmlPullParser (`OfficeParsers.kt`).
 - Unzip capped at 200 MB; pictures decoded sampled to ≤1400 px; PDF pages drawn at 1.5x width.
 - MainActivity handles rotation itself (configChanges), so turning for slides doesn't restart.
+
+## Install APKs (All files tab)
+- Tap an .apk = Android's own install screen via PackageInstaller (no ContentProvider, nothing shared).
+  First time: Settings "Allow from this source" for ZeroSync. Nothing installs without tapping Install.
+- Permission REQUEST_INSTALL_PACKAGES + non-exported InstallResultReceiver (user-approved 2026-12-08).

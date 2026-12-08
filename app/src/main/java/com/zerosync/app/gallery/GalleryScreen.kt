@@ -111,6 +111,7 @@ fun GalleryScreen(vm: GalleryViewModel) {
 /** Shuffle: opens straight into a random video; swipe for more (random order). */
 @Composable
 private fun ShuffleMode(vm: GalleryViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     if (vm.shuffleFeed.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -153,6 +154,7 @@ private fun ShuffleMode(vm: GalleryViewModel) {
             onStartPlaying = vm::startPlaying,
             rotated = vm.rotated,
             onToggleRotate = vm::toggleRotate,
+            onDelete = { item -> vm.delete(item) { ok -> if (!ok) android.widget.Toast.makeText(context, "Couldn't delete", android.widget.Toast.LENGTH_SHORT).show() } },
         )
     }
 }
@@ -160,6 +162,7 @@ private fun ShuffleMode(vm: GalleryViewModel) {
 /** Folders: folders → videos in that folder → vertical feed. */
 @Composable
 private fun FoldersMode(vm: GalleryViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     vm.feed?.let { feed ->
         BackHandler { vm.closeFeed() }
         key(vm.feedVersion) {
@@ -178,6 +181,7 @@ private fun FoldersMode(vm: GalleryViewModel) {
                 onStartPlaying = vm::startPlaying,
                 rotated = vm.rotated,
                 onToggleRotate = vm::toggleRotate,
+                onDelete = { item -> vm.delete(item) { ok -> if (!ok) android.widget.Toast.makeText(context, "Couldn't delete", android.widget.Toast.LENGTH_SHORT).show() } },
             )
         }
         return

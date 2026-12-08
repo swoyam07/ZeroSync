@@ -68,3 +68,7 @@ Status: v0.3 implemented (code in `app/src/main/java/com/zerosync/app/gallery/`)
 
 ## Done when
 - Builds and runs on Redmi Turbo 4; smooth scroll in release build with large library.
+
+## Delete from the feed
+- Long hold a video/photo in the feed (Shuffle or a folder): box 1 "Delete" → box 2 "Confirm delete"
+  (removed from the phone, can't be undone). Cancel at either step. The feed continues with the next item.

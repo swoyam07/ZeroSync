@@ -89,7 +89,28 @@ fun VideoFeed(
     /** Rotate button: true = fixed landscape (no motion sensor). */
     rotated: Boolean = false,
     onToggleRotate: () -> Unit = {},
+    /** Long hold → Delete → Confirm. Null = no delete. */
+    onDelete: ((MediaItem) -> Unit)? = null,
 ) {
+    // Delete steps for the held item: 1 = "Delete?" menu, 2 = final confirm.
+    var deleteItem by remember { mutableStateOf<MediaItem?>(null) }
+    var deleteStep by remember { mutableStateOf(0) }
+    deleteItem?.let { item ->
+        val close = { deleteItem = null; deleteStep = 0 }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = close,
+            containerColor = com.zerosync.app.ui.theme.ZsColors.Surface,
+            title = { androidx.compose.material3.Text(if (deleteStep == 1) (if (item.isVideo) "This video" else "This photo") else "Delete for good?", color = Color.White) },
+            text = if (deleteStep == 2) ({ androidx.compose.material3.Text("It is removed from the phone. This can't be undone.", color = com.zerosync.app.ui.theme.ZsColors.OnSurface) }) else null,
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { if (deleteStep == 1) deleteStep = 2 else { onDelete?.invoke(item); close() } },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color(0xFFD32F2F)),
+                ) { androidx.compose.material3.Text(if (deleteStep == 1) "Delete" else "Confirm delete") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text("Cancel", color = Color.White) } },
+        )
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = startIndex) { items.size }
@@ -249,7 +270,9 @@ fun VideoFeed(
                 Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
-                        detectTapGestures {
+                        detectTapGestures(onLongPress = {
+                            if (onDelete != null) { deleteItem = items[page]; deleteStep = 1 }
+                        }) {
                             if (!items[page].isVideo) return@detectTapGestures // photos: nothing to play
                             if (pl.isPlaying) {
                                 pl.pause()

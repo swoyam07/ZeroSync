@@ -308,9 +308,16 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
         when (phoneTab) {
             PhoneTab.Keypad -> {
             Spacer(Modifier.weight(1f))
-            // Number with a delete (backspace) icon on its right. Hold the icon = clear all.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(44.dp))
+            // Left: the number + delete icon (hold = clear all). Right: Copy / Paste in a
+            // separate box, same look as the Files type panel (bordered, rounded icon squares).
+            // Paste keeps only dial characters; with a number already typed: Add / Replace / Cancel.
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            @Composable
+            fun ClipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) = Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp)) }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     number.ifEmpty { " " },
                     color = Color.White,
@@ -335,37 +342,33 @@ fun PhoneScreen(startNumber: String = "", bottomPadding: androidx.compose.ui.uni
                         Icon(ZsIcons.Backspace, contentDescription = "Delete", tint = ZsColors.Secondary, modifier = Modifier.size(26.dp))
                     }
                 }
-            }
-            // Always-visible Copy / Paste. Paste keeps only dial characters (digits + * # , ;).
-            // Already a number typed: choose Add (put after it) or Replace (instead of it).
-            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-            @Composable
-            fun ClipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) = Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
-            // Stacked vertically on the right edge (like the Files side buttons).
-            Column(
-                Modifier.fillMaxWidth().padding(end = 16.dp),
-                horizontalAlignment = Alignment.End,
-            ) {
-                val p = pending
-                if (p != null) {
-                    ClipButton(ZsIcons.Add, "Add") { number += p; pending = null }
-                    ClipButton(ZsIcons.Swap, "Replace") { number = p; pending = null }
-                    ClipButton(ZsIcons.Close, "Cancel") { pending = null }
-                } else {
-                    if (number.isNotEmpty()) ClipButton(ZsIcons.Copy, "Copy") {
-                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Number", number))
-                    }
-                    ClipButton(ZsIcons.Paste, "Paste") {
-                        val clip = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-                            ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                        val pasted = clip.filter { it.isDigit() || it in "+*#,;" }
-                        when {
-                            pasted.isEmpty() -> android.widget.Toast.makeText(context, "No number copied", android.widget.Toast.LENGTH_SHORT).show()
-                            number.isEmpty() -> number = pasted
-                            else -> pending = pasted
+                Column(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black)
+                        .border(1.dp, ZsColors.Secondary, RoundedCornerShape(16.dp))
+                        .padding(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val p = pending
+                    if (p != null) {
+                        ClipButton(ZsIcons.Add, "Add") { number += p; pending = null }
+                        ClipButton(ZsIcons.Swap, "Replace") { number = p; pending = null }
+                        ClipButton(ZsIcons.Close, "Cancel") { pending = null }
+                    } else {
+                        if (number.isNotEmpty()) ClipButton(ZsIcons.Copy, "Copy") {
+                            clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Number", number))
+                        }
+                        ClipButton(ZsIcons.Paste, "Paste") {
+                            val clip = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            val pasted = clip.filter { it.isDigit() || it in "+*#,;" }
+                            when {
+                                pasted.isEmpty() -> android.widget.Toast.makeText(context, "No number copied", android.widget.Toast.LENGTH_SHORT).show()
+                                number.isEmpty() -> number = pasted
+                                else -> pending = pasted
+                            }
                         }
                     }
                 }

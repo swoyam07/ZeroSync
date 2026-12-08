@@ -163,6 +163,11 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Open a file: read it in the background, then show it. */
     fun open(doc: DocFile) {
+        // APK: straight to Android's install screen (no viewer).
+        if (doc.ext == "apk") {
+            viewModelScope.launch { ApkInstaller.install(getApplication(), doc.uri) }
+            return
+        }
         opened = doc
         content = DocContent.Loading
         openJob?.cancel()

@@ -45,3 +45,5 @@
 | WAKE_LOCK | Gallery, Music | Keep video sound playing while screen is locked (held only while playing) |
 | READ_MEDIA_AUDIO | Music | Read songs |
 | INTERNET, ACCESS_NETWORK_STATE | (removed) | Stripped via tools:node="remove" |
+
+- 2026-12-08: Files may install APKs via PackageInstaller; REQUEST_INSTALL_PACKAGES approved by user.

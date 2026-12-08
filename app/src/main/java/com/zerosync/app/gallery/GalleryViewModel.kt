@@ -242,6 +242,46 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Back from a folder's feed goes straight to the folder list. */
+    /**
+     * Delete [item] from the phone (after the 2-step confirm in the feed). On success it leaves
+     * every list; the feed rebuilds starting at the next item. [onDone] false = Android refused.
+     */
+    fun delete(item: MediaItem, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { deleteFromPhone(item) }
+            if (ok) {
+                loadedVideos = loadedVideos.filter { it.uri != item.uri }
+                loadedPhotos = loadedPhotos.filter { it.uri != item.uri }
+                allVideos = allVideos.filter { it.uri != item.uri }
+                folders = repo.videoFolders((loadedVideos + loadedPhotos).sortedByDescending { it.dateAdded })
+                currentFolder = currentFolder?.let { open -> folders.find { it.bucketId == open.bucketId } }
+                shuffleFeed = shuffleFeed.drop(shuffleIndex).filter { it.uri != item.uri }
+                shuffleIndex = 0
+                feed?.let { f ->
+                    val rest = f.items.drop(feedIndex).filter { it.uri != item.uri }
+                    feed = if (rest.isEmpty()) null else Feed(rest, 0, f.source.filter { it.uri != item.uri })
+                    feedIndex = 0
+                }
+                feedVersion++
+            }
+            onDone(ok)
+        }
+    }
+
+    private fun deleteFromPhone(item: MediaItem): Boolean {
+        val resolver = getApplication<Application>().contentResolver
+        if (runCatching { resolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)) return true
+        // Fallback with "All files access": delete the file itself, then the stale entry.
+        val path = runCatching {
+            resolver.query(item.uri, arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: return false
+        val file = java.io.File(path)
+        if (!file.exists() || !file.delete()) return false
+        runCatching { resolver.delete(item.uri, null, null) }
+        return true
+    }
+
     /** Back from the feed = the folder's grid (overview). Back again = all folders. */
     fun closeFeed() {
         feed = null

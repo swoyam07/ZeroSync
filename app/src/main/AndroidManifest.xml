@@ -50,6 +50,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- Files: tap an APK = Android's own install screen (user-approved 2026-12-08). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Offline by design: strip network permissions even if a library adds them.
          Without INTERNET, Android blocks every network socket for this app. -->
@@ -128,6 +130,10 @@
         <!-- Call back / dismiss buttons of our own notification (not exported). -->
         <receiver
             android:name=".phone.MissedCallActionReceiver"
+            android:exported="false" />
+        <!-- APK install result from Android's installer (user-approved 2026-12-08). -->
+        <receiver
+            android:name=".files.InstallResultReceiver"
             android:exported="false" />
 
         <!-- Decline button on the small incoming-call pop-up (not exported). -->
