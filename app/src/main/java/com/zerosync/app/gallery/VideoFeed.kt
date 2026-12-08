@@ -384,7 +384,7 @@ fun VideoFeed(
 }
 
 /**
- * Video timeline: "0:12 / 0:45" on top, a thin bar under it with a dot at the current spot.
+ * Video timeline: a thin bar with a dot at the current spot (no time numbers).
  * Tap or drag sideways on it to move through the video. Reads the position 4× a second,
  * only while it is on screen.
  */
@@ -401,14 +401,7 @@ private fun FeedSeekBar(player: ExoPlayer, modifier: Modifier = Modifier) {
         }
     }
     val frac = dragging ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-    fun fmt(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
-        androidx.compose.material3.Text(
-            "${fmt(if (dur > 0) (frac * dur).toLong() else pos)} / ${fmt(dur)}",
-            color = Color.White,
-            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
         androidx.compose.foundation.Canvas(
             Modifier.fillMaxWidth().height(28.dp)
                 .pointerInput(player) {

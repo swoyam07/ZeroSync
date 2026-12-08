@@ -40,7 +40,8 @@ The developer is new to Kotlin/Android: explain briefly, keep code simple.
 - Adaptive layouts only; never hardcode screen pixel sizes.
 - Portrait only: every activity has `screenOrientation="portrait"`; never use auto-rotate (user rule).
   Exceptions (fixed landscape, never the sensor): the PowerPoint slideshow while open; the Gallery
-  feed Rotate button while on (default off, user-toggled).
+  feed Rotate button while on (default off, user-toggled); the same Rotate button on a Files video
+  (default off, user-approved 2026-12-08).
 - Handle backgrounding, process death, config changes, low memory.
 
 ## Where things live (read only what the task needs)

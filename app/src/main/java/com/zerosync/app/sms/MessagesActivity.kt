@@ -212,7 +212,17 @@ private fun ConversationList(onOpen: (String) -> Unit, onNew: () -> Unit, onBack
     Column(Modifier.fillMaxSize()) {
         TopBar("Messages", onBack)
         // Search: name, number or message text (case doesn't matter).
-        Field(query, { query = it }, "Search", Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp))
+        // Right of it: pick a saved contact and go straight to its chat (same picker as New message).
+        var picking by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(query, { query = it }, "Search", Modifier.weight(1f))
+            Icon(ZsIcons.Contact, contentDescription = "Choose contact", tint = Color.White,
+                modifier = Modifier.padding(start = 4.dp).size(44.dp).clip(CircleShape).clickable { picking = true }.padding(10.dp))
+        }
+        if (picking) {
+            ContactPicker(onPick = { picking = false; onOpen(it) }, onClose = { picking = false })
+            return@Column
+        }
         val q = query.trim()
         val items = list?.let { all ->
             if (q.isEmpty()) all
@@ -427,18 +437,40 @@ private fun ConversationScreen(start: String, startText: String = "", onBack: ()
         }
 
         // Send box + green send button.
+        var simChoice by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Field(text, { text = it }, "Message", Modifier.weight(1f), singleLine = false)
             val target = address.ifBlank { numberInput }
             val canSend = text.isNotBlank() && localNumber(target).isNotEmpty()
+            // Tap = send (NTC number from the NTC SIM, Ncell from Ncell). Hold = choose SIM 1 / SIM 2.
+            fun sendNow(subId: Int?) {
+                val body = text
+                text = ""
+                if (address.isBlank()) address = target
+                scope.launch(Dispatchers.IO) { SmsStore.send(context, target, body, subId) }
+            }
+            if (simChoice) {
+                val sims = remember { runCatching { com.zerosync.app.phone.activeSims(context) }.getOrDefault(emptyList()) }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { simChoice = false },
+                    containerColor = ZsColors.Surface,
+                    title = { Text("Send from", color = Color.White) },
+                    text = {
+                        Column {
+                            if (sims.isEmpty()) Text("No SIM found", color = ZsColors.Secondary)
+                            sims.forEach { sim ->
+                                Text(sim.label, color = Color.White, modifier = Modifier.fillMaxWidth()
+                                    .clickable { simChoice = false; sendNow(sim.subId) }.padding(vertical = 12.dp))
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { simChoice = false }) { Text("Cancel", color = ZsColors.Secondary) } },
+                )
+            }
             Box(
                 Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape).background(if (canSend) SendGreen else ZsColors.Surface)
-                    .clickable(enabled = canSend) {
-                        val body = text
-                        text = ""
-                        if (address.isBlank()) address = target
-                        scope.launch(Dispatchers.IO) { SmsStore.send(context, target, body) }
-                    },
+                    .combinedClickable(enabled = canSend, onLongClick = { simChoice = true }) { sendNow(null) },
                 contentAlignment = Alignment.Center,
             ) {
                 // Typing = send arrow; empty box = message icon.

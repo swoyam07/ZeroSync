@@ -139,7 +139,8 @@ object SmsStore {
      * Send a text through the SIM (long texts are split automatically) and save it as "sent".
      * If the network refuses it, [SmsSentReceiver] marks it failed.
      */
-    fun send(context: Context, address: String, body: String) {
+    /** [subId] = SIM to use (hold Send → pick). Null = same-network SIM (NTC→NTC, Ncell→Ncell), else default. */
+    fun send(context: Context, address: String, body: String, subId: Int? = null) {
         if (body.isBlank() || address.isBlank()) return
         val values = ContentValues().apply {
             put(Telephony.Sms.ADDRESS, address)
@@ -162,7 +163,10 @@ object SmsStore {
             Intent(context, SmsDeliveredReceiver::class.java).setData(row),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val sms = smsManager(context)
+        val sub = subId ?: runCatching {
+            com.zerosync.app.phone.bestSimFor(context, address, com.zerosync.app.phone.activeSims(context))?.subId
+        }.getOrNull()
+        val sms = smsManager(context, sub)
         val parts = sms.divideMessage(body)
         runCatching {
             if (parts.size == 1) sms.sendTextMessage(address, null, body, sent, delivered)
@@ -203,9 +207,10 @@ object SmsStore {
         send(context, m.address, m.body)
     }
 
-    /** SMS sender for the default SIM; if the phone asks each time, the first active SIM. */
-    private fun smsManager(context: Context): SmsManager {
+    /** SMS sender for [chosen] SIM, else the default SIM; if the phone asks each time, the first active SIM. */
+    private fun smsManager(context: Context, chosen: Int? = null): SmsManager {
         val base = context.getSystemService(SmsManager::class.java)
+        if (chosen != null && chosen >= 0) return base.createForSubscriptionId(chosen)
         var sub = SubscriptionManager.getDefaultSmsSubscriptionId()
         if (sub == SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
             sub = runCatching {

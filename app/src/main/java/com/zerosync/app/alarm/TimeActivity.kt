@@ -98,7 +98,7 @@ class TimeActivity : ComponentActivity() {
 private val Tabs = listOf("Calendar", "Alarm", "Timer", "Stopwatch")
 
 /**
- * Mode dial like the Camera's: names on a curved wheel, chosen one big and white in the middle,
+ * Mode strip at the bottom: names in one straight row, chosen one white in the middle,
  * neighbours smaller and gray. Loops. Swipe = one step; tap a side name = turn to it.
  * 200 ms turn (same approved slide as the camera strip).
  */
@@ -110,33 +110,29 @@ private fun TimeModeDial(pos: Int, onTurn: (Int) -> Unit, modifier: Modifier = M
         animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "timeDial",
     )
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.then(Modifier.height(56.dp))) {
-        val radius = maxWidth * 1.1f
-        val stepDeg = 22f
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.then(Modifier.height(48.dp))) {
+        val step = maxWidth / 3.2f // gap between two names on the straight strip
         val base = kotlin.math.floor(anim).toInt()
         for (k in base - 2..base + 2) {
-            val d = k - anim
-            if (kotlin.math.abs(d) > 1.6f) continue
-            val rad = Math.toRadians((d * stepDeg).toDouble())
-            val x = radius * kotlin.math.sin(rad).toFloat()
-            val y = radius * (1 - kotlin.math.cos(rad).toFloat())
+            val d = k - anim                       // 0 = middle, ±1 = neighbours
+            if (kotlin.math.abs(d) > 1.7f) continue
             val near = (1f - kotlin.math.abs(d)).coerceIn(0f, 1f)
             val active = k == pos
             Text(
                 Tabs[Math.floorMod(k, n)].uppercase(),
                 color = if (active) Color.White else ZsColors.Secondary,
-                fontSize = (11 + 4 * near).sp,
+                fontSize = (12 + 3 * near).sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 letterSpacing = 1.sp,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(x = x, y = 6.dp + y)
-                    .graphicsLayer { rotationZ = d * stepDeg; alpha = 0.35f + 0.65f * near.coerceAtLeast(0.3f) }
+                    .align(Alignment.Center)
+                    .offset(x = step * d)
+                    .graphicsLayer { alpha = 0.4f + 0.6f * near }
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { if (k != pos) onTurn(k) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
     }
@@ -169,15 +165,17 @@ private fun TimeScreen(startTab: Int, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(ZsIcons.Back, contentDescription = "Back", tint = Color.White,
                 modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClose).padding(8.dp))
-            TimeModeDial(pos, onTurn = { pos = it }, modifier = Modifier.weight(1f))
-            Box(Modifier.size(40.dp))
         }
-        when (tab) {
-            1 -> AlarmTab()
-            2 -> TimerTab()
-            3 -> StopwatchTab()
-            else -> com.zerosync.app.calendar.CalendarTab()
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                1 -> AlarmTab()
+                2 -> TimerTab()
+                3 -> StopwatchTab()
+                else -> com.zerosync.app.calendar.CalendarTab()
+            }
         }
+        // Mode strip at the bottom, in thumb reach (straight, loops).
+        TimeModeDial(pos, onTurn = { pos = it }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
     }
 }
 
